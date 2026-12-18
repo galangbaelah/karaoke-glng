@@ -215,6 +215,11 @@
   /* ================= MODE TV ================= */
   var queue = [], current = null, history = [];
   var playing = false, position = 0, duration = 0, volume = 80;
+  /* Anti-lag Karaoke Glng: kualitas saran ke player YouTube.
+     Default 480p (large): teks karaoke tetap terbaca, beban jaringan
+     jauh di bawah 720/1080p. YouTube bisa mengabaikan saran ini. */
+  var videoQuality = 'large', buffering = false;
+  var QUALITIES = ['default','small','medium','large','hd720'];
   var player = null, playerReady = false, ytLoaded = false, pendingVideo = null;
   var hadPhone = false;   // pernah ada HP terhubung sejak halaman dimuat
   var lastCode = '';      // kode pairing terakhir yang ditampilkan di layar tunggu
@@ -628,6 +633,29 @@
     if (b) b.classList.toggle('hidden', !on);
   }
 
+  function applyQuality() {
+    if (player && playerReady && player.setPlaybackQuality) {
+      try { player.setPlaybackQuality(videoQuality); } catch (e) {}
+    }
+  }
+  /* Prefetch ringan lagu berikutnya: panaskan koneksi YouTube dan
+     thumbnail antrean pertama. Tidak membuat player kedua dan tidak
+     mengunduh video, jadi tidak mengganggu lagu yang sedang jalan. */
+  var prefetchedThumb = '';
+  function prefetchNext() {
+    if (MODE !== 'tv') return;
+    ['https://www.youtube.com','https://i.ytimg.com'].forEach(function (href) {
+      if (document.querySelector('link[data-glng-preconnect="'+href+'"]')) return;
+      var l = document.createElement('link');
+      l.rel = 'preconnect'; l.href = href; l.setAttribute('data-glng-preconnect', href);
+      document.head.appendChild(l);
+    });
+    var next = queue[0];
+    if (next && next.thumb && next.thumb !== prefetchedThumb) {
+      prefetchedThumb = next.thumb;
+      var img = new Image(); img.src = next.thumb;
+    }
+  }
   function loadYTApi() {
     if (MODE !== 'tv') return; // HP tidak boleh memuat pemutar media apa pun
     if (ytLoaded || window.YT) return;
@@ -655,6 +683,7 @@
         onReady: function (e) {
           playerReady = true;
           try { e.target.setVolume(volume); } catch (err) {}
+          applyQuality();
           /* v1.4.10: lagu lokal sedang jalan -> jangan autoplay stream.
              Player ini dibuat untuk lagu stream yang sudah dibatalkan
              saat lagu lokal diputar. */
@@ -668,8 +697,9 @@
              Kalau lagu lokal sedang jalan, jangan lanjut ke antrean
              stream, kalau tidak stream hidup lagi di atas lagu lokal. */
           if (e.data === YT.PlayerState.ENDED) { if (!localPlaying) playNext(); }
-          else if (e.data === YT.PlayerState.PLAYING) { playing = true; broadcast(); }
-          else if (e.data === YT.PlayerState.PAUSED) { playing = false; broadcast(); }
+          else if (e.data === YT.PlayerState.PLAYING) { playing = true; buffering = false; applyQuality(); broadcast(); }
+          else if (e.data === YT.PlayerState.BUFFERING) { buffering = true; broadcast(); }
+          else if (e.data === YT.PlayerState.PAUSED) { playing = false; buffering = false; broadcast(); }
         },
         onError: function () { playNext(); }
       }
@@ -678,7 +708,8 @@
 
   function loadVideoByIdSafe(videoId) {
     try {
-      player.loadVideoById(videoId);
+      if (videoQuality === 'default') player.loadVideoById(videoId);
+      else player.loadVideoById({ videoId: videoId, suggestedQuality: videoQuality });
     } catch (e) {
       /* player rusak: bangun ulang dari nol (destroy dulu di createPlayer) */
       createPlayer(videoId);
@@ -699,7 +730,7 @@
     /* Transpose: lagu YouTube menggantikan pemutar lokal */
     if (localPlaying) stopLocal();
     current = v;
-    playing = true;
+    playing = true; buffering = true;
     loadVideo(v);
     updateNowBar();
     showTv('player');
@@ -770,7 +801,7 @@
       }
     } catch (e) {}
     send({ type: 'state', current: current, queue: queue, playing: playing,
-           position: position, duration: duration, volume: volume,
+           position: position, duration: duration, volume: volume, quality: videoQuality, buffering: buffering,
            /* Transpose: status pemutar lokal buat Remote */
            local: { playing: localPlaying && !localPaused, paused: localPaused,
                     id: localId, title: localTitle,
@@ -787,7 +818,10 @@
         if (msg.videoId) playNow({ videoId: msg.videoId, title: msg.title || '', thumb: msg.thumb || '' });
         break;
       case 'queue_add':
-        if (msg.videoId) { queue.push({ videoId: msg.videoId, title: msg.title || '', thumb: msg.thumb || '' }); broadcast(); }
+        if (msg.videoId) { queue.push({ videoId: msg.videoId, title: msg.title || '', thumb: msg.thumb || '' }); prefetchNext(); broadcast(); }
+        break;
+      case 'set_quality':
+        if (QUALITIES.indexOf(msg.value) >= 0) { videoQuality = msg.value; applyQuality(); broadcast(); }
         break;
       case 'pause':
         /* Lagu lokal jalan -> jeda lagu lokal; kalau tidak, jeda stream. */
@@ -881,6 +915,8 @@
   function initTv() {
     $('tvView').classList.remove('hidden');
     showTv('wait');
+    loadYTApi(); /* panaskan API sejak layar tunggu, bukan lagu pertama */
+    prefetchNext();
     /* v1.4.8: popup donasi "Traktir Kopi" tiap aplikasi dibuka.
        Tutup -> kembali ke layar tunggu biasa; tidak muncul lagi
        sampai aplikasi dibuka ulang. */
@@ -1059,6 +1095,66 @@
 
   function setPlaylistStatus(t) { var el = $('playlistStatus'); if (el) el.textContent = t || ''; }
 
+  /* ---------- Favorit + Riwayat (lokal HP saja) ----------
+     Tanpa akun/server: localStorage di Remote. Favorit maks 200,
+     riwayat maks 50 terbaru, dedupe by videoId. */
+  var FAV_KEY='karaokeFavorit.v1', HIST_KEY='karaokeRiwayat.v1';
+  var favorites=[], playHistory=[], lastHistId='';
+  function loadFavHist(){
+    function load(k){ try{var a=JSON.parse(localStorage.getItem(k)||'[]'); return Array.isArray(a)?a.filter(function(x){return x&&x.videoId;}).map(function(x){return{videoId:x.videoId,title:x.title||'',thumb:x.thumb||''};}):[];}catch(e){return[];} }
+    favorites=load(FAV_KEY).slice(0,200); playHistory=load(HIST_KEY).slice(0,50);
+  }
+  function storeFavHist(){ try{localStorage.setItem(FAV_KEY,JSON.stringify(favorites));localStorage.setItem(HIST_KEY,JSON.stringify(playHistory));}catch(e){} }
+  function isFav(id){ return favorites.some(function(x){return x.videoId===id;}); }
+  function toggleFav(it){
+    if(!it||!it.videoId) return false;
+    if(isFav(it.videoId)){ favorites=favorites.filter(function(x){return x.videoId!==it.videoId;}); }
+    else { favorites.unshift({videoId:it.videoId,title:it.title||'',thumb:it.thumb||''}); favorites=favorites.slice(0,200); }
+    storeFavHist(); renderFavHist(); updateFavNow(); return isFav(it.videoId);
+  }
+  function recordHistory(it){
+    if(!it||!it.videoId||it.videoId===lastHistId) return;
+    lastHistId=it.videoId;
+    playHistory=playHistory.filter(function(x){return x.videoId!==it.videoId;});
+    playHistory.unshift({videoId:it.videoId,title:it.title||'',thumb:it.thumb||''});
+    playHistory=playHistory.slice(0,50); storeFavHist(); renderFavHist();
+  }
+  function favButton(it){
+    var b=document.createElement('button'); b.className='result-fav'+(isFav(it.videoId)?' on':'');
+    b.textContent=isFav(it.videoId)?'★':'☆'; b.title='Favorit';
+    b.onclick=function(ev){ ev.stopPropagation(); var on=toggleFav(it); b.textContent=on?'★':'☆'; b.classList.toggle('on',on); setSearchStatus((on?'Ditambah ke favorit: ':'Dihapus dari favorit: ')+it.title); };
+    return b;
+  }
+  function updateFavNow(){
+    var b=$('btnFavNow'); if(!b) return;
+    var cur=lastState&&lastState.current;
+    b.textContent=(cur&&isFav(cur.videoId))?'★':'☆';
+    b.style.color=(cur&&isFav(cur.videoId))?'#fbbf24':'';
+  }
+  function renderFavHist(){
+    var fc=$('favCount'),hc=$('histCount'),tc=$('tabFavoritCount');
+    if(fc)fc.textContent=favorites.length; if(hc)hc.textContent=playHistory.length; if(tc)tc.textContent=favorites.length;
+    function fill(id,items,emptyText,isHist){
+      var list=$(id); if(!list)return; list.innerHTML='';
+      if(!items.length){var e=document.createElement('div');e.className='queue-empty';e.textContent=emptyText;list.appendChild(e);return;}
+      items.forEach(function(it){
+        var row=document.createElement('div');row.className='queue-item';
+        var img=document.createElement('img');img.src=it.thumb||'';img.alt='';img.referrerPolicy='no-referrer';
+        var t=document.createElement('div');t.className='result-title';t.textContent=it.title;t.style.flex='1';
+        var add=document.createElement('button');add.className='result-add';add.textContent='+';add.title='Tambah ke antrean';
+        add.onclick=function(ev){ev.stopPropagation();addToSavedPlaylist(it);if(wsOk)send({type:'queue_add',videoId:it.videoId,title:it.title,thumb:it.thumb});renderPlaylist();setSearchStatus('Ditambahkan ke antrean: '+it.title);};
+        var rm=document.createElement('button');rm.className='queue-remove';rm.textContent='✕';rm.title='Hapus';
+        rm.onclick=function(ev){ev.stopPropagation();if(isHist){playHistory=playHistory.filter(function(x){return x.videoId!==it.videoId;});if(lastHistId===it.videoId)lastHistId='';}else{favorites=favorites.filter(function(x){return x.videoId!==it.videoId;});}storeFavHist();renderFavHist();updateFavNow();};
+        row.appendChild(img);row.appendChild(t);row.appendChild(favButton(it));row.appendChild(add);row.appendChild(rm);
+        row.onclick=function(){if(!wsOk){setSearchStatus('Belum terhubung ke TV. Sambungkan dulu (scan QR).');return;}send({type:'play',videoId:it.videoId,title:it.title,thumb:it.thumb});recordHistory(it);setSearchStatus('Memutar: '+it.title);};
+        list.appendChild(row);
+      });
+    }
+    fill('favList',favorites,'Belum ada favorit. Ketuk ☆ di hasil cari, playlist, atau lagu yang diputar.',false);
+    fill('histList',playHistory,'Riwayat kosong. Lagu yang diputar akan tercatat di sini.',true);
+  }
+
+
   /* Daftar yang tampil di tab Playlist = playlist tersimpan,
      terhubung atau tidak. Antrean TV yang sedang jalan hanya
      tampil sebagai baris status di bawah (v1.4.0 dulu menampilkan
@@ -1102,13 +1198,13 @@
           }
           renderPlaylist();
         };
-        row.appendChild(img); row.appendChild(t); row.appendChild(rm);
+        row.appendChild(img); row.appendChild(t); row.appendChild(favButton(it)); row.appendChild(rm);
         /* ketuk baris = putar lagu itu sekarang (tetap di playlist) */
         row.onclick = function () {
           if (!wsOk) { setPlaylistStatus('Belum terhubung ke TV. Sambungkan dulu (scan QR).'); return; }
           var li2 = findLiveIndex(it.videoId);
           if (li2 >= 0) send({ type: 'queue_remove', index: li2 });
-          send({ type: 'play', videoId: it.videoId, title: it.title, thumb: it.thumb });
+          send({ type: 'play', videoId: it.videoId, title: it.title, thumb: it.thumb }); recordHistory(it);
           setSearchStatus('Memutar dari playlist: ' + it.title);
         };
         list.appendChild(row);
@@ -1494,9 +1590,9 @@
           }
         }, 12000);
       };
-      row.appendChild(img); row.appendChild(info); row.appendChild(dl); row.appendChild(add);
+      row.appendChild(img); row.appendChild(info); row.appendChild(favButton(it)); row.appendChild(dl); row.appendChild(add);
       row.onclick = function () {
-        send({ type: 'play', videoId: it.videoId, title: it.title, thumb: it.thumb });
+        send({ type: 'play', videoId: it.videoId, title: it.title, thumb: it.thumb }); recordHistory(it);
         setSearchStatus('Memutar: ' + it.title);
       };
       box.appendChild(row);
@@ -1564,7 +1660,7 @@
         $('npTime').textContent = fmt(lp2) + ' / ' + fmt(ld2);
         $('btnPlayPause').textContent = loc.playing ? '⏸' : '▶';
       } else {
-        $('npTitle').textContent = s.current.title || '';
+        $('npTitle').textContent = (s.current.title || '') + (s.buffering ? ' (buffering…)' : '');
         $('npBar').style.width = (s.duration > 0 ? Math.min(100, (s.position / s.duration) * 100) : 0) + '%';
         $('npTime').textContent = fmt(s.position) + ' / ' + fmt(s.duration);
         $('btnPlayPause').textContent = s.playing ? '⏸' : '▶';
@@ -1579,6 +1675,8 @@
       card.classList.add('hidden');
       $('btnPlayPause').textContent = '▶';
     }
+    if (s.current && s.current.videoId) recordHistory(s.current);
+    updateFavNow();
     var q = s.queue || [];
     liveQueue = q;
     renderPlaylist();
@@ -1591,15 +1689,17 @@
     /* v1.4.4: tiga tab. Cari = pencarian + kontrol lagu. Playlist =
        antrean tersimpan di HP. Download = unduhan MP4 di TV (daftar
        dibaca dari folder download TV, bukan dari ingatan HP). */
-    var tabCari = $('tabCari'), tabPlaylist = $('tabPlaylist'), tabDownload = $('tabDownload');
-    var tabBtnCari = $('tabBtnCari'), tabBtnPlaylist = $('tabBtnPlaylist'), tabBtnDownload = $('tabBtnDownload');
+    var tabCari = $('tabCari'), tabPlaylist = $('tabPlaylist'), tabDownload = $('tabDownload'), tabFavorit = $('tabFavorit');
+    var tabBtnCari = $('tabBtnCari'), tabBtnPlaylist = $('tabBtnPlaylist'), tabBtnDownload = $('tabBtnDownload'), tabBtnFavorit = $('tabBtnFavorit');
     function showTab(name) {
       if (tabCari) tabCari.classList.toggle('hidden', name !== 'cari');
       if (tabPlaylist) tabPlaylist.classList.toggle('hidden', name !== 'playlist');
       if (tabDownload) tabDownload.classList.toggle('hidden', name !== 'download');
+      if (tabFavorit) tabFavorit.classList.toggle('hidden', name !== 'favorit');
       if (tabBtnCari) tabBtnCari.classList.toggle('active', name === 'cari');
       if (tabBtnPlaylist) tabBtnPlaylist.classList.toggle('active', name === 'playlist');
       if (tabBtnDownload) tabBtnDownload.classList.toggle('active', name === 'download');
+      if (tabBtnFavorit) tabBtnFavorit.classList.toggle('active', name === 'favorit');
       if (name === 'download') {
         /* Buka tab Download = baca ulang daftar dari TV (bukan
            ingatan HP): unduhan yang sudah selesai tetap muncul
@@ -1612,8 +1712,11 @@
     if (tabBtnCari) tabBtnCari.onclick = function () { showTab('cari'); };
     if (tabBtnPlaylist) tabBtnPlaylist.onclick = function () { showTab('playlist'); };
     if (tabBtnDownload) tabBtnDownload.onclick = function () { showTab('download'); };
-    loadSavedPlaylist();
-    renderPlaylist();
+    if (tabBtnFavorit) tabBtnFavorit.onclick = function () { renderFavHist(); showTab('favorit'); };
+    loadSavedPlaylist(); loadFavHist();
+    renderPlaylist(); renderFavHist();
+    var bf=$('btnFavNow'); if(bf) bf.onclick=function(){ if(lastState&&lastState.current) toggleFav(lastState.current); };
+    var bh=$('btnClearHistory'); if(bh) bh.onclick=function(){ playHistory=[]; lastHistId=''; storeFavHist(); renderFavHist(); };
     $('btnDisconnect').onclick = disconnectTv;
     $('btnMic').onclick = toggleMic; // tombol mic HP (v1.3.0)
     /* slider volume mic: kirim langsung tiap geseran (tanpa debounce),
@@ -1676,6 +1779,16 @@
       send({ type: 'seek', value: sec });
       setSearchStatus('Loncat ke ' + fmt(sec) + '.');
     });
+    /* Anti-lag: pilihan kualitas disimpan di HP dan dikirim ke TV. */
+    var qs = $('qualitySelect');
+    if (qs) {
+      try { qs.value = localStorage.getItem('karaokeGlngQuality') || 'large'; } catch (e) { qs.value = 'large'; }
+      qs.addEventListener('change', function () {
+        try { localStorage.setItem('karaokeGlngQuality', qs.value); } catch (e) {}
+        send({ type: 'set_quality', value: qs.value });
+        setSearchStatus('Kualitas video: ' + qs.options[qs.selectedIndex].text + '.');
+      });
+    }
     /* volume: kirim langsung tiap geseran (tanpa debounce), dan tandai
        saat jempol nempel di slider supaya broadcast tidak merebutnya */
     var vol = $('volSlider');

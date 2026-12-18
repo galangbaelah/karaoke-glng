@@ -17,6 +17,10 @@ Dua aplikasi Android untuk karaoke di rumah. TV menampilkan video dan suara. HP 
 
 Catatan: APK yang ada di fork saat ini masih hasil build upstream. Build rilis versi Karaoke Glng dengan keystore sendiri adalah langkah berikutnya; periksa dialog update sebelum menyetujui pemasangan apa pun.
 
+## Favorit dan Riwayat
+
+Ketuk ☆ di hasil pencarian, playlist, atau lagu yang sedang diputar untuk menyimpan favorit. Tab ⭐ Favorit berisi daftar Favorit dan Riwayat (maks 50 lagu terakhir). Ketuk lagu untuk memutar, ketuk + untuk antrean, ✕ untuk menghapus satu, dan Bersihkan untuk mengosongkan riwayat. Semua tersimpan lokal di HP Remote saja, tanpa akun.
+
 ## Cara pakai
 
 1. HP dan TV harus di WiFi rumah yang sama. TV juga butuh internet untuk video.
@@ -31,6 +35,14 @@ Catatan: APK yang ada di fork saat ini masih hasil build upstream. Build rilis v
 - **Mic (HP)**: hanya kalau mau menyanyi lewat mic HP. Tolak kalau pakai mic wireless di TV.
 - **Media audio/video (TV)**: hanya untuk file lagu lokal di TV. Tolak kalau hanya streaming.
 - **Install paket**: hanya untuk update dari dalam aplikasi. Periksa sumber dan dialognya sebelum setuju.
+
+## Anti-lag jaringan
+
+- Di Remote, pilih **Kualitas anti-lag**: Hemat 360p untuk WiFi lemot, **Seimbang 480p** (default, teks karaoke tetap terbaca), Jernih 720p, atau Auto YouTube. Ini saran kualitas ke player; YouTube bisa mengabaikannya.
+- TV sedekat mungkin ke router, pakai **5GHz** bila TV dan router mendukung, hindari channel WiFi yang bertabrakan dengan tetangga.
+- Bila DNS bawaan ISP lemot, set DNS di router ke **1.1.1.1** dan **1.0.0.1**.
+- Antrean berikutnya di-prefetch ringan (koneksi + thumbnail), bukan diunduh videonya.
+- Lagu yang sering diputar bisa diunduh ke TV dari tab Download agar tidak streaming ulang.
 
 ## Keamanan jaringan
 
