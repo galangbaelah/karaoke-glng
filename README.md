@@ -17,6 +17,10 @@ Dua aplikasi Android untuk karaoke di rumah. TV menampilkan video dan suara. HP 
 
 Catatan: APK yang ada di fork saat ini masih hasil build upstream. Build rilis versi Karaoke Glng dengan keystore sendiri adalah langkah berikutnya; periksa dialog update sebelum menyetujui pemasangan apa pun.
 
+## Favorit dan Riwayat
+
+Ketuk ☆ di hasil pencarian, playlist, atau lagu yang sedang diputar untuk menyimpan favorit. Tab ⭐ Favorit berisi daftar Favorit dan Riwayat (maks 50 lagu terakhir). Ketuk lagu untuk memutar, ketuk + untuk antrean, ✕ untuk menghapus satu, dan Bersihkan untuk mengosongkan riwayat. Semua tersimpan lokal di HP Remote saja, tanpa akun.
+
 ## Cara pakai
 
 1. HP dan TV harus di WiFi rumah yang sama. TV juga butuh internet untuk video.

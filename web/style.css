@@ -232,3 +232,7 @@ body.mode-phone.theme-light .playlist-status { color: #71717a; }
 .mode-tv .donate-title { font-size: 5vh; }
 .mode-tv .donate-sub { font-size: 3vh; }
 .mode-tv .donate-qr { width: min(80vw, 44vh); padding: 1.5vh; border-radius: 2vh; }
+
+.result-fav { font-size: 20px; width: 40px; height: 40px; border-radius: 50%; border: 0; background: #3a3a3a; color: #fbbf24; flex-shrink: 0; }
+.result-fav.on { background: #b45309; color: #fff; }
+body.mode-phone.theme-light .result-fav { background: #e4e4e7; }
