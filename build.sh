@@ -4,9 +4,9 @@
 # proses Java, dan daemon Gradle butuh koneksi itu. Pipeline di sini
 # memakai tool Android langsung: aapt2 -> javac -> d8 -> zipalign -> apksigner.
 set -e
-KARAOKE="$HOME/workspace/karaoke"
-SDK="$HOME/.local/android-sdk"
-JDK="$HOME/.local/jdk17"
+KARAOKE="${KARAOKE_DIR:-$HOME/workspace/karaoke}"
+SDK="${ANDROID_SDK_ROOT:-$HOME/.local/android-sdk}"
+JDK="${JAVA_HOME:-$HOME/.local/jdk17}"
 AAPT2="$SDK/build-tools/34.0.0/aapt2"
 D8="$SDK/build-tools/34.0.0/d8"
 ZIPALIGN="$SDK/build-tools/34.0.0/zipalign"
@@ -14,8 +14,12 @@ APKSIGNER="$SDK/build-tools/34.0.0/apksigner"
 ANDROID_JAR="$SDK/platforms/android-34/android.jar"
 # Rilis resmi (v2.0.0+) ditandatangani keystore rilis B.O.K.
 # Password dibaca dari file 600, tidak pernah ditulis di skrip/log.
-RELEASE_KEYSTORE="$KARAOKE/release.keystore"
-RELEASE_PASS_FILE="$KARAOKE/.release-keystore-pass"
+RELEASE_KEYSTORE="${RELEASE_KEYSTORE:-$KARAOKE/release.keystore}"
+RELEASE_PASS_FILE="${RELEASE_PASS_FILE:-$KARAOKE/.release-keystore-pass}"
+RELEASE_ALIAS="${RELEASE_ALIAS:-karaoke-glng}"
+# REQUIRE_RELEASE=1: gagal keras bila keystore rilis tidak ada,
+# supaya APK rilis tidak diam-diam tertandatangani debug key.
+REQUIRE_RELEASE="${REQUIRE_RELEASE:-0}"
 KEYSTORE="$KARAOKE/debug.keystore"
 LIBS="$KARAOKE/libs"
 export PATH="$JDK/bin:$PATH"
@@ -60,10 +64,15 @@ build_app() {
     (cd "$work/dex" && zip -q ../app-unsigned.apk classes*.dex)
     "$ZIPALIGN" -f 4 "$work/app-unsigned.apk" "$work/app-aligned.apk"
     if [ -f "$RELEASE_KEYSTORE" ] && [ -f "$RELEASE_PASS_FILE" ]; then
-        "$APKSIGNER" sign --ks "$RELEASE_KEYSTORE" --ks-key-alias bok \
+        "$APKSIGNER" sign --ks "$RELEASE_KEYSTORE" --ks-key-alias "$RELEASE_ALIAS" \
             --ks-pass "file:$RELEASE_PASS_FILE" --key-pass "file:$RELEASE_PASS_FILE" \
             --out "$KARAOKE/apks/bok-$app.apk" "$work/app-aligned.apk"
+    elif [ "$REQUIRE_RELEASE" = "1" ]; then
+        echo "ERROR: REQUIRE_RELEASE=1 tapi keystore rilis/password tidak ditemukan." >&2
+        echo "Buat keystore sendiri (lihat docs/build-apk.md), jangan commit keystore/password." >&2
+        exit 1
     else
+        echo "PERINGATAN: build debug, bukan rilis Karaoke Glng." >&2
         "$APKSIGNER" sign --ks "$KEYSTORE" --ks-pass pass:android --key-pass pass:android \
             --out "$KARAOKE/apks/bok-$app.apk" "$work/app-aligned.apk"
     fi

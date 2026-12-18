@@ -32,6 +32,14 @@ Catatan: APK yang ada di fork saat ini masih hasil build upstream. Build rilis v
 - **Media audio/video (TV)**: hanya untuk file lagu lokal di TV. Tolak kalau hanya streaming.
 - **Install paket**: hanya untuk update dari dalam aplikasi. Periksa sumber dan dialognya sebelum setuju.
 
+## Anti-lag jaringan
+
+- Di Remote, pilih **Kualitas anti-lag**: Hemat 360p untuk WiFi lemot, **Seimbang 480p** (default, teks karaoke tetap terbaca), Jernih 720p, atau Auto YouTube. Ini saran kualitas ke player; YouTube bisa mengabaikannya.
+- TV sedekat mungkin ke router, pakai **5GHz** bila TV dan router mendukung, hindari channel WiFi yang bertabrakan dengan tetangga.
+- Bila DNS bawaan ISP lemot, set DNS di router ke **1.1.1.1** dan **1.0.0.1**.
+- Antrean berikutnya di-prefetch ringan (koneksi + thumbnail), bukan diunduh videonya.
+- Lagu yang sering diputar bisa diunduh ke TV dari tab Download agar tidak streaming ulang.
+
 ## Keamanan jaringan
 
 - Pakai hanya di **WiFi rumah tepercaya**. Jangan pakai WiFi publik/tamu bersama orang tak dikenal.
