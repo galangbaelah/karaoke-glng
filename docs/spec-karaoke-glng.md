@@ -21,5 +21,7 @@
 - [x] Rebrand nama tampilan
 - [x] README + peringatan keamanan/izin
 - [x] Update checker ke fork
+- [x] Anti-lag: pilihan kualitas 360/480/720/Auto dari Remote, default 480p, indikator buffering, prefetch ringan antrean, panduan DNS 1.1.1.1/5GHz
+- [x] Persiapan build: build.sh bisa diarahkan lewat env, mode rilis wajib keystore sendiri, panduan docs/build-apk.md
 - [ ] Build APK rilis dengan keystore sendiri dan uji di TV/HP pengguna
 - [ ] Ikon/nama package sendiri bila ingin pisah total dari upstream
