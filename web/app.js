@@ -1709,7 +1709,7 @@
      tiap 500 ms (bar + persen di dialog), dan begitu download selesai
      installer sistem langsung dibuka otomatis. Tombol Pasang tetap ada
      sebagai cadangan kalau installer gagal kebuka sendiri. */
-  var UPDATE_URL = 'https://raw.githubusercontent.com/khaliefk/karaoke/main/version.json';
+  var UPDATE_URL = 'https://raw.githubusercontent.com/galangbaelah/karaoke-glng/main/version.json';
   var pendingUpdate = null; // {version, code, url, notes} kalau ada update baru
   var updatePoll = null;      // interval pantau progress download
   var updateFinished = false; // sudah terminal (done/failed) untuk download ini

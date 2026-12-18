@@ -1,76 +1,49 @@
-<div align="center">
+# Karaoke Glng
 
-<img src="docs/icon.png" alt="Ikon B.O.K" width="120">
+### Karaoke Glng TV + Karaoke Glng Remote
 
-# B.O.K (Best Of Karaoke)
-
-### B.O.K TV + B.O.K Remote
-
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Versi](https://img.shields.io/badge/Versi-2.0.0-brightgreen.svg)](https://github.com/khaliefk/karaoke/releases/tag/v2.0.0)
-[![Platform](https://img.shields.io/badge/Platform-Android%20TV%20%2B%20Android-blue.svg)](https://karaoke.khaliefk.web.id)
-[![Unduh](https://img.shields.io/badge/Unduh-karaoke.khaliefk.web.id-orange.svg)](https://karaoke.khaliefk.web.id)
-
-</div>
+Fork pribadi dari [khaliefk/karaoke](https://github.com/khaliefk/karaoke) (B.O.K), lisensi MIT, Copyright (c) 2026 Khalief Alwi. Lihat `LICENSE`.
 
 Dua aplikasi Android untuk karaoke di rumah. TV menampilkan video dan suara. HP jadi remote.
 
-- **B.O.K TV** (`com.khalief.karaoke.tv`): layar display di TV. Video karaoke YouTube tampil fullscreen, suara keluar dari TV. Tidak ada menu di TV, cuma layar tunggu berisi QR dan kode 6 digit.
-- **B.O.K Remote** (`com.khalief.karaoke.remote`): remote di HP. Cari lagu, pilih lagu, antrean, putar, jeda, lanjut, sebelumnya, berikutnya, putar ulang, dan volume. HP tidak memutar suara atau video sama sekali, semua suara dan video hanya di TV.
-
-## APK
-
-File jadi ada di `apks/`:
-
-- `bok-tv.apk` (1.025 KB) - pasang di TV
-- `bok-remote.apk` (357 KB) - pasang di HP
-
-Versi 2.0.0 ditandatangani keystore rilis resmi. Versi 2 tidak bisa menimpa versi 1 karena tanda tangannya berbeda. Pengguna versi 1 hapus aplikasi lama dulu, lalu pasang B.O.K. Lagu hasil unduhan di TV ikut terhapus saat aplikasi lama dihapus.
+- **Karaoke Glng TV**: layar display di TV. Video karaoke tampil fullscreen, suara keluar dari TV. Layar tunggu berisi QR dan kode 6 digit.
+- **Karaoke Glng Remote**: remote di HP. Cari lagu, pilih lagu, antrean, putar, jeda, lanjut, sebelumnya, berikutnya, putar ulang, dan volume. HP tidak memutar suara/video.
 
 ## Cara pasang
 
-Izinkan dulu pemasangan dari sumber tidak dikenal, baru pasang APK-nya:
+1. Ambil APK hanya dari repo fork ini (`apks/bok-tv.apk` untuk TV, `apks/bok-remote.apk` untuk HP) atau rilis fork ini.
+2. Izinkan sementara pemasangan dari sumber tidak dikenal untuk file manager/browser yang dipakai, lalu pasang APK-nya.
+3. Sesudah selesai, matikan lagi izin install aplikasi tak dikenal itu.
 
-- **Di TV** (Android TV / Google TV): Settings, lalu Device Preferences, Security & Restrictions, Unknown Sources. Nyalakan untuk aplikasi yang dipakai memasang APK (misal file manager atau browser).
-- **Di HP**: Settings, Apps, akses khusus, Install aplikasi tak dikenal. Nyalakan untuk aplikasi yang dipakai memasang APK.
-
-Salin APK ke perangkat lewat USB, file manager, atau kirim dari HP ke TV lewat aplikasi kirim file.
+Catatan: APK yang ada di fork saat ini masih hasil build upstream. Build rilis versi Karaoke Glng dengan keystore sendiri adalah langkah berikutnya; periksa dialog update sebelum menyetujui pemasangan apa pun.
 
 ## Cara pakai
 
-1. HP dan TV harus di WiFi yang sama. TV juga butuh internet, karena video diambil dari YouTube.
-2. Buka **B.O.K TV** di TV. Layar tunggu muncul berisi QR besar dan kode 6 digit.
-3. Buka **B.O.K Remote** di HP. Izinkan kamera kalau diminta, lalu arahkan kamera ke QR di TV.
-4. Setelah terhubung, ketik judul lagu di kolom pencarian, lalu ketuk lagu untuk langsung diputar, atau ketuk tombol + untuk masuk antrean.
-5. Kontrol lagu yang sedang jalan dari HP: jeda, lanjut, sebelumnya, berikutnya, putar ulang, dan geser volume. Antrean bisa dihapus satu-satu atau dibersihkan sekaligus.
-6. Kalau koneksi putus atau ganti TV, ketuk "Scan Ulang QR TV" di HP.
+1. HP dan TV harus di WiFi rumah yang sama. TV juga butuh internet untuk video.
+2. Buka **Karaoke Glng TV** di TV. Muncul QR besar dan kode 6 digit.
+3. Buka **Karaoke Glng Remote** di HP, scan QR di TV atau masukkan kode manual.
+4. Cari lagu di HP, ketuk untuk langsung putar atau tombol + untuk antrean.
+5. Kontrol jeda/lanjut/volume dari HP. Kalau koneksi putus, scan ulang QR TV.
 
-Pencarian lagu tidak pakai API key. Aplikasi mencoba instance Invidious lalu Piped secara berantai sampai ada yang menjawab. Kalau semua gagal, muncul pesan "pencarian gagal, cek internet / coba lagi". Coba lagi beberapa detik kemudian.
+## Izin — mana yang opsional
 
-Kode pairing hanya bisa dibaca layar TV sendiri. Perangkat lain di WiFi yang sama tidak bisa mengambilnya lewat jaringan, dan kode salah 5 kali mengunci perangkat itu 60 detik.
+- **Kamera (HP)**: hanya untuk scan QR. Tolak saja kalau mau masukkan kode manual.
+- **Mic (HP)**: hanya kalau mau menyanyi lewat mic HP. Tolak kalau pakai mic wireless di TV.
+- **Media audio/video (TV)**: hanya untuk file lagu lokal di TV. Tolak kalau hanya streaming.
+- **Install paket**: hanya untuk update dari dalam aplikasi. Periksa sumber dan dialognya sebelum setuju.
 
-## Cara kerja
+## Keamanan jaringan
 
-TV menjalankan server HTTP (port 8080) dan WebSocket (port 8081) di jaringan lokal. Halaman web yang sama dipakai dua mode: `?mode=tv` untuk TV dan `?mode=phone` untuk HP. Antrean dan status pemutar disimpan di halaman TV. HP hanya mengirim perintah lewat WebSocket, TV menyiarkan status balik ke HP. QR berisi alamat controller plus kode 6 digit, server TV memeriksa kode itu sebelum menerima koneksi HP.
+- Pakai hanya di **WiFi rumah tepercaya**. Jangan pakai WiFi publik/tamu bersama orang tak dikenal.
+- **Jangan port-forward port 8080/8081** ke internet.
+- Server TV berjalan di jaringan lokal tanpa enkripsi; tutup aplikasi TV saat tidak karaoke.
+- Kode pairing hanya tampil di layar TV dan berganti berkala; kode salah 5 kali mengunci perangkat itu 60 detik.
+- Pencarian lagu memakai instance Invidious pihak ketiga; operatornya bisa melihat IP dan kata pencarian.
 
-## Build ulang
+## Update
 
-Gradle tidak bisa jalan di VM ini. Sandbox memblokir koneksi TCP antar proses Java, dan daemon Gradle butuh koneksi itu. Build memakai tool Android langsung lewat `build.sh`:
-
-```bash
-./build.sh
-```
-
-Hasilnya build rilis `apks/bok-tv.apk` dan `apks/bok-remote.apk`, ditandatangani keystore rilis. `FORCE_DEBUG=1 ./build.sh` menghasilkan build bridge versi 1 (`apks/karaoke-tv-debug.apk` dan `apks/karaoke-remote-debug.apk`) untuk pengguna lama.
-
-Yang dibutuhkan: JDK 17 di `~/.local/jdk17` dan Android SDK (platform 34 + build-tools 34.0.0) di `~/.local/android-sdk`. Library ada di `libs/` (NanoHTTPD, Java-WebSocket, SLF4J, ZXing core). Hasil build masuk ke `apks/`.
-
-## Unduh
-
-- [B.O.K 2.0.0 di GitHub Releases](https://github.com/khaliefk/karaoke/releases/tag/v2.0.0) - bok-tv.apk untuk TV, bok-remote.apk untuk HP
-- [karaoke.khaliefk.web.id](https://karaoke.khaliefk.web.id) - halaman unduhan resmi
-- [v1.4.12](https://github.com/khaliefk/karaoke/releases/tag/v1.4.12) - versi terakhir dari versi 1, untuk pengguna lama yang belum pindah
+Update checker versi ini menunjuk `version.json` dan APK di fork `galangbaelah/karaoke-glng`, bukan upstream. Tetap periksa dialog update sebelum memasang.
 
 ## Lisensi
 
-MIT. Bebas dipakai, diubah, dan disebar ulang, asalkan mencantumkan nama pemegang hak cipta dan teks lisensinya. Rincian ada di file `LICENSE`.
+MIT. Bebas dipakai, diubah, dan disebar ulang, asalkan mencantumkan nama pemegang hak cipta dan teks lisensinya. Rincian ada di `LICENSE`. Konten video/lagu tetap tunduk pada hak cipta dan ketentuan layanan sumbernya.

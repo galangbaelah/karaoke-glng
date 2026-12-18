@@ -92,8 +92,8 @@ except Exception:
 data = {
     'version': vn,
     'code': vc,
-    'tv': 'https://raw.githubusercontent.com/khaliefk/karaoke/main/apks/bok-tv.apk',
-    'remote': 'https://raw.githubusercontent.com/khaliefk/karaoke/main/apks/bok-remote.apk',
+    'tv': 'https://raw.githubusercontent.com/galangbaelah/karaoke-glng/main/apks/bok-tv.apk',
+    'remote': 'https://raw.githubusercontent.com/galangbaelah/karaoke-glng/main/apks/bok-remote.apk',
     'notes': notes or 'Update di dalam aplikasi: cek versi tiap dibuka, download + pasang dari dalam.',
 }
 json.dump(data, open(vj, 'w'), indent=2, sort_keys=True)
