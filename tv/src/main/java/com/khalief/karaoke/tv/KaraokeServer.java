@@ -467,6 +467,9 @@ public class KaraokeServer {
             if (uri.equals("/style.css")) {
                 return serveAsset("style.css", "text/css");
             }
+            if (uri.equals("/logo-kg.png")) {
+                return serveAsset("logo-kg.png", "image/png");
+            }
             if (uri.equals("/qr.png")) {
                 /* QR berisi alamat + kode pairing: hanya untuk layar TV
                    sendiri, bukan untuk perangkat lain di WiFi. */
