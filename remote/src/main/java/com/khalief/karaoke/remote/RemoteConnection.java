@@ -46,6 +46,8 @@ public class RemoteConnection {
     private volatile WebSocketClient socket;
     private volatile boolean wantConnected = false;
     private volatile boolean accepted = false;
+    private volatile boolean connecting = false;
+    private volatile boolean authFailed = false;
     private volatile long lastMsgAt = 0;
     private volatile String lastStateJson = "";
     private volatile String host = "";
@@ -63,6 +65,31 @@ public class RemoteConnection {
     public void setListener(Listener l) { listener = l; }
     public String getStateSnapshot() { return lastStateJson; }
     public boolean isAccepted() { return accepted; }
+
+    /* v2.4.0: status koneksi utuh buat UI (3 warna jujur).
+       Dulu UI cuma menerima snapshot state; kalau snapshot kosong/
+       terlambat, titik tetap merah padahal pairing jalan. */
+    public String getStatusJson() {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("type", "_status");
+            o.put("connected", accepted);
+            o.put("connecting", connecting && !accepted);
+            o.put("authFailed", authFailed);
+            if (lastStateJson != null && lastStateJson.length() > 0) {
+                o.put("state", new JSONObject(lastStateJson));
+            }
+            return o.toString();
+        } catch (Exception e) {
+            return "{\"type\":\"_status\",\"connected\":false,"
+                    + "\"connecting\":true,\"authFailed\":false}";
+        }
+    }
+
+    /* Minta state segar ke TV sekarang (UI bangun / halaman siap). */
+    public void syncNow() {
+        if (accepted) send("{\"type\":\"sync\"}");
+    }
 
     private SharedPreferences prefs() {
         return appCtx.getSharedPreferences("karaoke_sessions", Context.MODE_PRIVATE);
@@ -85,6 +112,7 @@ public class RemoteConnection {
         httpPort = port > 0 ? port : 8080;
         code = pairCode == null ? "" : pairCode;
         wantConnected = true;
+        authFailed = false;
         authFailCount = 0;
         reconnectDelayMs = 1000;
         openSocket();
@@ -95,6 +123,7 @@ public class RemoteConnection {
         cancelTasks();
         closeSocket();
         accepted = false;
+        connecting = false;
     }
 
     /** Kirim JSON dari UI. False kalau soket belum siap. */
@@ -121,6 +150,7 @@ public class RemoteConnection {
         if (!wantConnected || host.length() == 0) return;
         closeSocket();
         accepted = false;
+        connecting = true;
         final int wsPort = httpPort + 1;
         WebSocketClient client;
         try {
@@ -163,6 +193,8 @@ public class RemoteConnection {
             if ("pong".equals(type)) return;
             if ("hello".equals(type) && msg.optBoolean("ok", false)) {
                 accepted = true;
+                connecting = false;
+                authFailed = false;
                 authFailCount = 0;
                 reconnectDelayMs = 1000;
                 String session = msg.optString("session", "");
@@ -179,6 +211,7 @@ public class RemoteConnection {
         if (from != socket) return;
         socket = null;
         accepted = false;
+        connecting = wantConnected;
         Listener l = listener;
         if (l != null) l.onClosed(c, reason);
         if (!wantConnected) return;
@@ -193,6 +226,8 @@ public class RemoteConnection {
             } else {
                 sessionClear();
                 wantConnected = false; // UI minta scan ulang
+                connecting = false;
+                authFailed = true;
             }
             return;
         }

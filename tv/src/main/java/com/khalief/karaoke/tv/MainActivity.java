@@ -93,6 +93,9 @@ public class MainActivity extends Activity {
 
     private WebView webView;
     private View nativeView;
+    private View splashView;
+    private long splashShownAt = 0;
+    private boolean splashHidden = false;
     private ImageView qrImage;
     private TextView codeText;
     private TextView countdownText;
@@ -207,6 +210,15 @@ public class MainActivity extends Activity {
         root.addView(nativeView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
+        /* v2.4.0: splash brand sebagai layer teratas sejak frame
+           pertama. Urutan lama terbalik: biru kosong -> pairing
+           raksasa -> splash web. Sekarang splash dulu, pairing
+           muncul sesudah QR siap. */
+        splashView = buildSplashView();
+        splashShownAt = System.currentTimeMillis();
+        root.addView(splashView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
         // Layar video file lokal: di atas segalanya, sembunyi sampai
         // ada video yang diputar. v1.4.10: ketuk layar TIDAK LAGI
         // menyembunyikan video. Ketukan tak sengaja saat karaoke
@@ -282,30 +294,32 @@ public class MainActivity extends Activity {
         layar dan tidak terlihat sama sekali. */
     private View buildNativeWaitView() {
         LinearLayout layout = new LinearLayout(this);
-        /* v2.3.0: samakan dengan layar tunggu web (satu kolom
-           tengah, navy gelap) supaya transisi native->web tidak
-           melompat kegedean/geser seperti di video pengguna. */
-        layout.setOrientation(LinearLayout.VERTICAL);
+        /* v2.4.0: dua kolom (info kiri, QR kanan) + margin aman
+           overscan 5%. Satu kolom v2.3.0 total tingginya melebihi
+           layar TV sehingga tampil raksasa/terpotong. */
+        layout.setOrientation(LinearLayout.HORIZONTAL);
         layout.setGravity(Gravity.CENTER);
         layout.setBackgroundColor(Color.parseColor("#040B21"));
-        int pad = dp(32);
-        layout.setPadding(pad, pad, pad, pad);
+        int padX = (int) (getResources().getDisplayMetrics().widthPixels * 0.05);
+        int padY = (int) (getResources().getDisplayMetrics().heightPixels * 0.05);
+        layout.setPadding(padX, padY, padX, padY);
 
         LinearLayout left = new LinearLayout(this);
         left.setOrientation(LinearLayout.VERTICAL);
         left.setGravity(Gravity.CENTER);
-        layout.addView(left, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams leftLp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        layout.addView(left, leftLp);
 
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.drawable.hero_mic);
         logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        left.addView(logo, new LinearLayout.LayoutParams(dp(160), dp(90)));
+        left.addView(logo, new LinearLayout.LayoutParams(dp(120), dp(68)));
 
         TextView title = new TextView(this);
         title.setText("KARAOKE GLNG TV");
         title.setTextColor(Color.WHITE);
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 36);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 32);
         title.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD_ITALIC));
         title.setGravity(Gravity.CENTER);
         left.addView(title, new LinearLayout.LayoutParams(
@@ -334,7 +348,7 @@ public class MainActivity extends Activity {
         codeText = new TextView(this);
         codeText.setText(". . . . . .");
         codeText.setTextColor(Color.parseColor("#7DD3FC"));
-        codeText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 48);
+        codeText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 40);
         codeText.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         codeText.setGravity(Gravity.CENTER);
         GradientDrawable codeChip = new GradientDrawable();
@@ -388,8 +402,8 @@ public class MainActivity extends Activity {
         left.addView(statusText, stLp);
 
         int qrSize = (int) Math.min(
-                getResources().getDisplayMetrics().heightPixels * 0.42,
-                getResources().getDisplayMetrics().widthPixels * 0.30);
+                getResources().getDisplayMetrics().heightPixels * 0.62,
+                getResources().getDisplayMetrics().widthPixels * 0.36);
         qrImage = new ImageView(this);
         GradientDrawable qrCard = new GradientDrawable();
         qrCard.setShape(GradientDrawable.RECTANGLE);
@@ -402,10 +416,62 @@ public class MainActivity extends Activity {
         qrImage.setPadding(qrPad, qrPad, qrPad, qrPad);
         qrImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
         LinearLayout.LayoutParams qrLp = new LinearLayout.LayoutParams(qrSize, qrSize);
-        qrLp.topMargin = dp(18);
+        qrLp.leftMargin = dp(40);
         layout.addView(qrImage, qrLp);
 
         return layout;
+    }
+
+    /** Splash brand TV: logo + judul di tengah, navy gelap. */
+    private View buildSplashView() {
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setGravity(Gravity.CENTER);
+        layout.setBackgroundColor(Color.parseColor("#040B21"));
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.hero_mic);
+        logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        layout.addView(logo, new LinearLayout.LayoutParams(dp(220), dp(124)));
+        TextView title = new TextView(this);
+        title.setText("KARAOKE GLNG");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 44);
+        title.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD_ITALIC));
+        title.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tLp.topMargin = dp(16);
+        layout.addView(title, tLp);
+        TextView sub = new TextView(this);
+        sub.setText("Navy Premium - nyanyi bareng di rumah");
+        sub.setTextColor(Color.parseColor("#8FB3E8"));
+        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        sub.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sLp.topMargin = dp(10);
+        layout.addView(sub, sLp);
+        return layout;
+    }
+
+    /* Sembunyikan splash sesudah QR siap dan minimal 1,2 dtk tampil,
+       supaya tidak berkedip dan pairing tidak muncul setengah jadi. */
+    private void hideSplashWhenReady() {
+        if (splashHidden || splashView == null) return;
+        long wait = 1200 - (System.currentTimeMillis() - splashShownAt);
+        if (wait > 0) {
+            mainHandler.postDelayed(new Runnable() {
+                @Override public void run() { hideSplashWhenReady(); }
+            }, wait);
+            return;
+        }
+        splashHidden = true;
+        splashView.animate().alpha(0f).setDuration(350)
+                .withEndAction(new Runnable() {
+                    @Override public void run() {
+                        if (splashView != null) splashView.setVisibility(View.GONE);
+                    }
+                }).start();
     }
 
     private int dp(int v) {
@@ -515,6 +581,7 @@ public class MainActivity extends Activity {
 
     /** Terapkan hasil /api/info ke layar tunggu native (jalan di UI thread). */
     private void applyInfo(String code, String ip, boolean connected, int expires, Bitmap qr) {
+        hideSplashWhenReady();
         if (statusText != null) statusText.setVisibility(View.GONE);
         boolean offline = "127.0.0.1".equals(ip);
         qrImage.setVisibility(offline ? View.INVISIBLE : View.VISIBLE);

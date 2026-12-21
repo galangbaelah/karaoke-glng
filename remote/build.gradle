@@ -8,8 +8,8 @@ android {
         applicationId 'com.khalief.karaoke.remote'
         minSdk 24
         targetSdk 34
-        versionCode 209
-        versionName '2.0.9'
+        versionCode 240
+        versionName '2.4.0'
     }
 
     // Signing rilis hanya dari environment/keystore lokal pemilik.

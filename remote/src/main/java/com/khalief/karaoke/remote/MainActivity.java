@@ -177,6 +177,12 @@ public class MainActivity extends Activity {
             public void onPageFinished(WebView view, String url) {
                 // Tombol Kembali tidak boleh menghidupkan sesi TV lama setelah scan ulang.
                 if (url != null && url.startsWith("http://")) view.clearHistory();
+                /* v2.4.0: JS baru siap sesudah halaman selesai dimuat;
+                   dorong status koneksi aktual + minta state segar,
+                   supaya titik status tidak merah palsu. */
+                RemoteConnection conn = KeepAliveService.connection(MainActivity.this);
+                pushNativeEvent(conn.getStatusJson());
+                conn.syncNow();
             }
 
             @Override
@@ -647,8 +653,10 @@ public class MainActivity extends Activity {
                         + ",\"reason\":" + JSONObject.quote(reason) + "}");
             }
         });
-        String snap = conn.getStateSnapshot();
-        if (snap != null && snap.length() > 0) pushNativeEvent(snap);
+        /* v2.4.0: status utuh (connected/connecting/authFailed +
+           snapshot), bukan snapshot saja. */
+        pushNativeEvent(conn.getStatusJson());
+        conn.syncNow();
     }
 
     @Override
@@ -895,7 +903,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String nativeGetState() {
-            return KeepAliveService.connection(MainActivity.this).getStateSnapshot();
+            return KeepAliveService.connection(MainActivity.this).getStatusJson();
         }
 
         @JavascriptInterface

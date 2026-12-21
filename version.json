@@ -1,7 +1,7 @@
 {
-  "code": 230,
-  "notes": "v2.3.0: koneksi Remote native tetap hidup saat layar HP mati, splash TV rapi.",
+  "code": 240,
+  "notes": "v2.4.0: status koneksi 3 warna jujur, Pilihan tidak dobel antrean TV, layout Remote bebas overlap, splash TV benar, antrean habis TV tetap layar karaoke.",
   "remote": "https://raw.githubusercontent.com/galangbaelah/karaoke-glng/main/apks/bok-remote.apk",
   "tv": "https://raw.githubusercontent.com/galangbaelah/karaoke-glng/main/apks/bok-tv.apk",
-  "version": "2.3.0"
+  "version": "2.4.0"
 }

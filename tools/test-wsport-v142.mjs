@@ -139,9 +139,9 @@ async function main() {
   await sleep(80);
   check('WS ke port 8081', p3.ws() && p3.ws().url === 'ws://192.168.1.5:8081', p3.ws() && p3.ws().url);
 
-  check('belum terhubung saat auth dikirim', p1.el('connDot').className === 'conn-dot off');
+  check('kuning saat auth dikirim', p1.el('connDot').className === 'conn-dot wait');
   p1.msg({type:'hello',ok:true});
-  check('menunggu state TV setelah hello', p1.el('connDot').className === 'conn-dot off' && p1.ws().sent.at(-1).type === 'get_state');
+  check('kuning menunggu state TV setelah hello', p1.el('connDot').className === 'conn-dot wait' && p1.ws().sent.at(-1).type === 'get_state');
   p1.msg({type:'state',queue:[]});
   check('terhubung setelah state', p1.el('connDot').className === 'conn-dot on');
   p1.el('btnMic').onclick();
