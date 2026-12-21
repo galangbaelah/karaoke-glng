@@ -10,7 +10,7 @@
   var WS_PORT = 8081;
   /* Versi aplikasi — UBAH BARENG android:versionName di kedua
      AndroidManifest.xml (tv + remote) tiap kali rilis baru. */
-  var APP_VERSION = '2.3.0';
+  var APP_VERSION = '2.4.0';
   document.body.classList.add(MODE === 'tv' ? 'mode-tv' : 'mode-phone');
 
   function $(id) { return document.getElementById(id); }
@@ -150,22 +150,46 @@
     var msg;
     try { msg = JSON.parse(raw); } catch (e) { return; }
     if (!msg || !msg.type || manualDisconnect) return;
+    if (msg.type === '_status') {
+      /* v2.4.0: status aktual dari native. Hijau hanya kalau
+         benar-benar accepted; kuning saat menghubungkan; merah
+         hanya putus/auth gagal. Snapshot state ikut diterapkan. */
+      if (msg.connected) {
+        wsOk = true;
+        $('btnDisconnect').classList.remove('hidden');
+        $('btnRescan').classList.add('hidden');
+        setConn('on', 'Terhubung ke TV');
+      } else if (msg.authFailed) {
+        wsOk = false;
+        $('btnRescan').classList.remove('hidden');
+        $('btnDisconnect').classList.add('hidden');
+        setConn('off', 'Kode tidak cocok atau kedaluwarsa. Scan QR / masukkan kode baru dari TV.');
+      } else if (msg.connecting) {
+        if (!wsOk) setConn('wait', 'Menghubungkan ke TV…');
+      }
+      if (msg.state && msg.state.type === 'state') {
+        lastStateAt = Date.now();
+        onMsg(msg.state);
+      }
+      renderPlaylist();
+      return;
+    }
     if (msg.type === '_closed') {
       wsOk = false;
       resetMic();
       $('btnRescan').classList.remove('hidden');
       $('btnDisconnect').classList.add('hidden');
-      if (msg.code === 4001) {
-        setConn(false, 'Kode tidak cocok atau kedaluwarsa. Scan QR / masukkan kode baru dari TV.');
+      if (msg.code === 4001 && msg.reason !== 'too many attempts') {
+        setConn('off', 'Kode tidak cocok atau kedaluwarsa. Scan QR / masukkan kode baru dari TV.');
       } else {
-        setConn(false, 'Koneksi putus. Menghubungkan ulang…');
+        setConn('wait', 'Koneksi putus. Menghubungkan ulang…');
       }
       renderPlaylist();
       return;
     }
     if (msg.type === 'hello' && msg.ok) {
       authFailCount = 0;
-      setConn(false, 'Kode diterima. Menunggu pemutar TV…');
+      setConn('wait', 'Kode diterima. Menunggu pemutar TV…');
       send({ type: 'get_state' });
       return;
     }
@@ -205,7 +229,7 @@
     if (reconnectTimer) return; // satu timer saja, cegah soket ganda
     var d = reconnectDelay;
     reconnectDelay = Math.min(30000, reconnectDelay * 2);
-    setConn(false, 'Koneksi putus. Menghubungkan ulang dalam ' + Math.round(d / 1000) + ' dtk…');
+    setConn('wait', 'Koneksi putus. Menghubungkan ulang dalam ' + Math.round(d / 1000) + ' dtk…');
     reconnectTimer = setTimeout(function () {
       reconnectTimer = null;
       if (!manualDisconnect && !authFailed) connectWithWsPort();
@@ -255,7 +279,7 @@
         renderPlaylist();
         if (manualDisconnect) return;
         if (ev.code === 4001 && ev.reason === 'too many attempts') {
-          setConn(false, 'Terlalu banyak percobaan pairing. Tunggu 60 detik, mencoba lagi otomatis…');
+          setConn('wait', 'Terlalu banyak percobaan pairing. Tunggu 60 detik, mencoba lagi otomatis…');
           retryTimer = setTimeout(function () { retryTimer = null; connectWithWsPort(); }, 65000);
           return;
         }
@@ -265,7 +289,7 @@
              kalau penolakan berulang. */
           authFailCount++;
           if (authFailCount <= 3) {
-            setConn(false, 'Sesi ditolak TV, mencoba lagi… (' + authFailCount + '/3)');
+            setConn('wait', 'Sesi ditolak TV, mencoba lagi… (' + authFailCount + '/3)');
             retryTimer = setTimeout(function () { retryTimer = null; connectWithWsPort(); }, 5000);
             return;
           }
@@ -274,7 +298,7 @@
           setConn(false, 'Kode tidak cocok atau kedaluwarsa. Scan QR / masukkan kode baru dari TV.');
           return;
         }
-        setConn(false, 'Koneksi putus. Menghubungkan ulang…');
+        setConn('wait', 'Koneksi putus. Menghubungkan ulang…');
       }
       scheduleReconnect();
     }
@@ -302,7 +326,7 @@
           observeSession(msg.epoch);
           broadcast();
         } else {
-          setConn(false, 'Kode diterima. Menunggu pemutar TV…');
+          setConn('wait', 'Kode diterima. Menunggu pemutar TV…');
           send({ type: 'get_state' });
           heartbeat = setInterval(function () {
             if (socket !== ws) return;
@@ -498,10 +522,11 @@
     if (b) { try { b.localStop(); } catch (e) {} }
     localPlaying = false; localPaused = false; localId = null; localTitle = ''; localIsVideo = false;
     updateLocalUi();
-    /* v1.4.10: lagu lokal berhenti -> balik ke layar tunggu. Aman
-       di semua jalur: playNow() memanggil showTv('player') sesudah
-       ini, resetSession() juga memanggil showTv('wait') sendiri. */
-    showTv('wait');
+    /* v2.4.0: lagu lokal berhenti tapi HP masih terhubung ->
+       tetap layar karaoke, jangan balik QR. playNow() memanggil
+       showTv('player') sesudah ini, resetSession() showTv('wait')
+       sendiri saat sesi benar-benar selesai. */
+    if (hadPhone) showTvIdle(); else showTv('wait');
   }
 
   /* ---------- Kontrol lagu lokal dari Remote HP ----------
@@ -951,10 +976,20 @@
     broadcast();
   }
 
+  /* v2.4.0: layar karaoke menunggu lagu berikutnya. Dipakai saat
+     antrean habis / lagu lokal berhenti tapi HP masih terhubung:
+     TV TIDAK balik ke QR. QR hanya untuk belum ada HP. */
+  function showTvIdle() {
+    showTv('player');
+    var nt = $('nowTitle'); if (nt) nt.textContent = '🎤 Antrean habis';
+    var nx = $('nextTitle');
+    if (nx) nx.textContent = 'Tambah lagu berikutnya dari HP';
+    pokeOverlay();
+  }
   function playNext() {
     if (queue.length > 0) { playNow(queue.shift()); return; }
     stopStream();
-    showTv('wait');
+    if (hadPhone) showTvIdle(); else showTv('wait');
     broadcast();
   }
 
@@ -1249,7 +1284,10 @@
           hadPhone = false;
           peerLeftGrace();
         }
-        if (info.phoneConnected) { hadPhone = true; cancelPeerLeftGrace(); }
+        if (info.phoneConnected) {
+          hadPhone = true; cancelPeerLeftGrace();
+          if (!current && !localPlaying && !$('waitScreen').classList.contains('hidden')) showTvIdle();
+        }
       }).catch(function () {});
     }
     refreshQrInfo();
@@ -1368,10 +1406,16 @@
   }
 
   var pendingAdds = Object.create(null);
+  /* v2.4.0 satu sumber kebenaran: TV terhubung -> lagu langsung
+     masuk Antrean TV saja, TIDAK diduplikasi ke Pilihan HP.
+     Pilihan hanya penampung saat TV belum terhubung / sebelum
+     dikirim lewat "Kirim & Putar". */
   function addSong(it) {
-    var added = addToSavedPlaylist(it);
-    renderPlaylist();
-    if (!wsOk) return added ? 'Disimpan di HP. TV belum terhubung.' : 'Lagu sudah ada di playlist HP.';
+    if (!wsOk) {
+      var added = addToSavedPlaylist(it);
+      renderPlaylist();
+      return added ? 'Disimpan di Pilihan HP. TV belum terhubung.' : 'Lagu sudah ada di Pilihan HP.';
+    }
     if (lastState && lastState.current && lastState.current.videoId === it.videoId) {
       return 'Lagu sedang diputar di TV.';
     }
@@ -1381,7 +1425,9 @@
       return 'Gagal mengirim lagu ke TV. Periksa koneksi.';
     }
     pendingAdds[it.videoId] = Date.now() + 3000;
-    return 'Dikirim ke antrean TV: ' + it.title;
+    removeFromSavedPlaylist(it.videoId);
+    renderPlaylist();
+    return 'Masuk antrean TV: ' + it.title;
   }
 
   function clearSavedPlaylist() {
@@ -1442,7 +1488,7 @@
         var rm=document.createElement('button');rm.className='queue-remove';rm.textContent='✕';rm.title='Hapus';
         rm.onclick=function(ev){ev.stopPropagation();if(isHist){playHistory=playHistory.filter(function(x){return x.videoId!==it.videoId;});if(lastHistId===it.videoId)lastHistId='';}else{favorites=favorites.filter(function(x){return x.videoId!==it.videoId;});}storeFavHist();renderFavHist();updateFavNow();};
         row.appendChild(img);row.appendChild(t);row.appendChild(favButton(it));row.appendChild(add);row.appendChild(rm);
-        row.onclick=function(){if(!wsOk){setSearchStatus('Belum terhubung ke TV. Sambungkan dulu (scan QR).');return;}send({type:'play',videoId:it.videoId,title:it.title,thumb:it.thumb});recordHistory(it);setSearchStatus('Memutar: '+it.title);};
+        row.onclick=function(){if(!wsOk){setSearchStatus('Belum terhubung ke TV. Sambungkan dulu (scan QR).');return;}send({type:'play',videoId:it.videoId,title:it.title,thumb:it.thumb});setSearchStatus('Memutar: '+it.title);};
         list.appendChild(row);
       });
     }
@@ -1484,7 +1530,7 @@
     if (!savedPlaylist.length) {
       var empty = document.createElement('div');
       empty.className = 'queue-empty';
-      empty.textContent = 'Playlist kosong. Cari lagu di tab Cari lalu ketuk +.';
+      empty.textContent = 'Pilihan kosong. Cari lagu di tab Cari lalu ketuk +.';
       list.appendChild(empty);
     } else {
       savedPlaylist.forEach(function (it, idx) {
@@ -1501,18 +1547,20 @@
         var rm = document.createElement('button');
         rm.className = 'queue-remove';
         rm.textContent = '✕';
-        rm.title = 'Hapus dari playlist HP';
+        rm.title = 'Hapus dari Pilihan';
         rm.onclick = function (ev) {
           ev.stopPropagation();
           removeFromSavedPlaylist(it.videoId);
           renderPlaylist();
         };
         row.appendChild(img); row.appendChild(t); row.appendChild(favButton(it)); row.appendChild(rm);
-        /* ketuk baris = putar lagu itu sekarang (tetap di playlist) */
+        /* ketuk baris = putar sekarang, lagu keluar dari Pilihan */
         row.onclick = function () {
           if (!wsOk) { setPlaylistStatus('Belum terhubung ke TV. Sambungkan dulu (scan QR).'); return; }
-          send({ type: 'play', videoId: it.videoId, title: it.title, thumb: it.thumb }); recordHistory(it);
-          setSearchStatus('Memutar dari playlist: ' + it.title);
+          send({ type: 'play', videoId: it.videoId, title: it.title, thumb: it.thumb });
+          removeFromSavedPlaylist(it.videoId);
+          renderPlaylist();
+          setSearchStatus('Memutar: ' + it.title);
         };
         list.appendChild(row);
       });
@@ -1523,11 +1571,11 @@
       var now = (lastState && lastState.current && lastState.current.title)
         ? ' Sedang memutar: ' + lastState.current.title : '';
       setPlaylistStatus(savedPlaylist.length
-        ? 'Tersimpan di HP (' + savedPlaylist.length + ' lagu). ' + live + now
+        ? 'Pilihan belum dikirim (' + savedPlaylist.length + ' lagu). ' + live + now
         : live + now);
     } else {
       setPlaylistStatus(savedPlaylist.length
-        ? 'Tersimpan di HP, belum dikirim ke TV. Sambungkan ke TV lalu ketuk "Putar playlist".'
+        ? 'Pilihan belum dikirim ke TV. Sambungkan ke TV lalu ketuk "Kirim & Putar".'
         : '');
     }
   }
@@ -1640,11 +1688,18 @@
   }
 
   function playSavedPlaylist() {
-    if (!savedPlaylist.length) { setPlaylistStatus('Playlist HP masih kosong.'); return; }
-    if (!wsOk) { setPlaylistStatus('Sambungkan HP ke TV untuk memutar playlist.'); return; }
-    if (!send({ type: 'playlist_play', items: savedPlaylist })) {
-      setPlaylistStatus('Playlist gagal dikirim. Periksa koneksi TV.');
+    if (!savedPlaylist.length) { setPlaylistStatus('Pilihan masih kosong.'); return; }
+    if (!wsOk) { setPlaylistStatus('Sambungkan HP ke TV untuk mengirim Pilihan.'); return; }
+    var items = savedPlaylist.slice();
+    if (!send({ type: 'playlist_play', items: items })) {
+      setPlaylistStatus('Pilihan gagal dikirim. Periksa koneksi TV.');
+      return;
     }
+    /* v2.4.0: sudah pindah ke Antrean TV -> Pilihan dikosongkan,
+       tidak ada daftar dobel. Favorit tetap buat koleksi permanen. */
+    clearSavedPlaylist();
+    renderPlaylist();
+    setPlaylistStatus('Dikirim ke antrean TV (' + items.length + ' lagu). Pilihan dikosongkan.');
   }
 
   /* ---------- Mic HP (v1.3.0) ---------- */
@@ -1735,12 +1790,17 @@
     catch (e) { resetMic('Mic gagal jalan, coba lagi.'); }
   }
 
-  function setConn(ok, text) {
-    if (MODE === 'phone') $('btnMic').disabled = !ok;
+  /* v2.4.0 status 3 warna: 'on' hijau terhubung, 'wait' kuning
+     menghubungkan/reconnect, 'off' merah putus/perlu scan.
+     Boolean lama tetap diterima (true=on, false=off). */
+  function setConn(state, text) {
+    var st = state === true ? 'on' : state === false ? 'off' : state;
+    if (MODE === 'phone') $('btnMic').disabled = st !== 'on';
     var dot = $('connDot');
-    if (dot) dot.className = 'conn-dot ' + (ok ? 'on' : 'off');
+    if (dot) dot.className = 'conn-dot ' + st;
     var m = $('connMsg');
-    if (m) m.textContent = text || (ok ? 'Terhubung ke TV' : 'Tidak terhubung');
+    if (m) m.textContent = text || (st === 'on' ? 'Terhubung ke TV'
+      : st === 'wait' ? 'Menghubungkan ke TV…' : 'Tidak terhubung');
   }
 
   function setSearchStatus(t) { var el = $('searchStatus'); if (el) el.textContent = t || ''; }
@@ -2028,6 +2088,10 @@
   /* v2.0.5 splash + onboarding/pilih peran (sekali, HP saja) */
   function initSplashOnboard() {
     var sp = $('splash');
+    /* v2.4.0: di TV splash dipegang native sejak frame pertama.
+       Splash web di sini bikin urutan terbalik (pairing raksasa
+       dulu, splash belakangan) seperti video pengguna. */
+    if (MODE === 'tv') { if (sp) sp.remove(); return; }
     setTimeout(function () { if (sp) { sp.classList.add('gone'); setTimeout(function(){ sp.remove(); }, 500); } }, 1100);
     if (MODE !== 'phone' || CODE) return; // pairing dulu, onboarding jangan menutupi status koneksi
     var seen = false;
@@ -2063,7 +2127,7 @@
     $('phoneView').classList.remove('hidden');
     initSplashOnboard();
     initTheme(); // tema Sistem/Gelap/Terang (v1.3.8)
-    setConn(false, 'Menghubungkan ke TV…');
+    setConn('wait', 'Menghubungkan ke TV…');
     /* v1.4.4: tiga tab. Cari = pencarian + kontrol lagu. Playlist =
        antrean tersimpan di HP. Download = unduhan MP4 di TV (daftar
        dibaca dari folder download TV, bukan dari ingatan HP). */
@@ -2101,7 +2165,7 @@
       if (ws) return;
       manualDisconnect = false;
       authFailed = false;
-      setConn(false, 'Menghubungkan ulang…');
+      setConn('wait', 'Menghubungkan ulang…');
       connectWithWsPort();
     };
     $('btnMic').onclick = toggleMic; // tombol mic HP (v1.3.0)
@@ -2458,7 +2522,12 @@
   function onMsg(msg) {
     if (MODE === 'tv') {
       if (msg.type === 'state' || msg.type === 'hello') return; // dari TV sendiri / server
-      if (msg.type === 'peer_joined') { hadPhone = true; cancelPeerLeftGrace(); showPhoneConnected(true); return; }
+      if (msg.type === 'peer_joined') {
+        hadPhone = true; cancelPeerLeftGrace(); showPhoneConnected(true);
+        /* HP terhubung = layar karaoke, bukan QR, walau belum ada lagu. */
+        if (!current && !localPlaying) showTvIdle();
+        return;
+      }
       if (msg.type === 'peer_left') { hadPhone = false; peerLeftGrace(); observeSession(msg.epoch); return; }
       if (msg.type === 'mic') { setMicBadge(!!msg.on); return; } // indikator mic HP
       tvCommand(msg);

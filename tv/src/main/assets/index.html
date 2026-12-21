@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Karaoke GLNG</title>
 <meta name="theme-color" content="#06142e">
 <style id="critical-splash">html,body{background:#040b21;color:#e2e8f0;margin:0}.splash{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#040b21;font-family:system-ui,sans-serif}.splash-mic{font-size:84px}.splash-title{font-size:42px;font-weight:800;font-style:italic}</style>
@@ -101,6 +101,7 @@
       <div id="connDot" class="conn-dot off" title="status koneksi"></div>
     </div>
   </header>
+  <main class="phone-scroll">
   <div id="connMsg" class="conn-msg">Menghubungkan ke TV…</div>
   <div id="btnRescan" class="hidden">
     <button id="btnReconnect" class="btn">Sambungkan lagi</button>
@@ -142,12 +143,6 @@
 
   <!-- v1.4.1: dua tab kiri-kanan. Kiri = Cari (pencarian + sedang
        diputar), kanan = Playlist (antrean tersimpan di HP). -->
-  <nav class="phone-tabs">
-    <button id="tabBtnCari" class="tab-btn active">🔍 Cari</button>
-    <button id="tabBtnPlaylist" class="tab-btn">🎵 Playlist (<span id="tabPlaylistCount">0</span>)</button>
-    <button id="tabBtnDownload" class="tab-btn">⬇ Download (<span id="tabDownloadCount">0</span>)</button>
-    <button id="tabBtnFavorit" class="tab-btn">⭐ Favorit (<span id="tabFavoritCount">0</span>)</button>
-  </nav>
 
   <div id="tabCari">
   <section class="search-box">
@@ -199,11 +194,11 @@
     <div id="liveQueueList" class="queue-list"></div>
   </section>
   <section class="queue-sec">
-    <div class="queue-head"><span>Playlist HP (<span id="queueCount">0</span>)</span></div>
-    <button id="btnPlayPlaylist" class="btn primary playlist-play">▶ Putar playlist dan ganti antrean TV</button>
+    <div class="queue-head"><span>Pilihan belum dikirim (<span id="queueCount">0</span>)</span></div>
+    <button id="btnPlayPlaylist" class="btn primary playlist-play">▶ Kirim &amp; Putar ke antrean TV</button>
     <div id="queueList" class="queue-list"></div>
   </section>
-  <button id="btnDeleteSaved" class="btn ghost small danger-outline">Hapus simpanan playlist</button>
+  <button id="btnDeleteSaved" class="btn ghost small danger-outline">Kosongkan Pilihan</button>
   </div>
 
   <div id="tabDownload" class="hidden">
@@ -240,6 +235,13 @@
     <button id="btnExitPhone" class="btn ghost small danger-outline">Keluar</button>
     <span class="phone-version" id="phoneVersion">v2.0.0</span>
   </footer>
+  </main>
+  <nav class="phone-tabs">
+    <button id="tabBtnCari" class="tab-btn active">🔍 Cari</button>
+    <button id="tabBtnPlaylist" class="tab-btn">🎵 Antrean (<span id="tabPlaylistCount">0</span>)</button>
+    <button id="tabBtnDownload" class="tab-btn">⬇ Download (<span id="tabDownloadCount">0</span>)</button>
+    <button id="tabBtnFavorit" class="tab-btn">⭐ Favorit (<span id="tabFavoritCount">0</span>)</button>
+  </nav>
 </div>
 
 <!-- ============ ABOUT (dipakai TV + HP) ============ -->
@@ -292,6 +294,6 @@
   </div>
 </div>
 
-<script src="app.js?v=2.2.0"></script>
+<script src="app.js?v=2.4.0"></script>
 </body>
 </html>
