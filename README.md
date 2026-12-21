@@ -9,13 +9,18 @@ Dua aplikasi Android untuk karaoke di rumah. TV menampilkan video dan suara. HP 
 - **Karaoke GLNG TV**: layar display di TV. Video karaoke tampil fullscreen, suara keluar dari TV. Layar tunggu berisi QR dan kode 6 digit.
 - **Karaoke GLNG Remote**: remote di HP. Cari lagu, pilih lagu, antrean, putar, jeda, lanjut, sebelumnya, berikutnya, putar ulang, dan volume. HP tidak memutar suara/video.
 
-## Uji lokal
+## Pasang
 
-1. Gunakan [petunjuk build lokal](docs/build-apk.md). APK di `apks/` dan informasi di `version.json` masih lama.
-2. Setelah build berhasil, pasang `build/uji/karaoke-tv-uji.apk` di TV dan `build/uji/karaoke-remote-uji.apk` di HP. Keduanya bertanda **(Uji)** dan menyimpan data terpisah dari aplikasi lama.
-3. Tutup aplikasi TV lama dan buka pasangan **(Uji)**. Halaman Remote berasal dari APK TV, jadi kedua aplikasi perlu memakai build yang sama.
+Versi rilis saat ini **v2.2.0 (220)**. APK rilis ada di `apks/` dan `version.json` menunjuk ke file yang sama:
 
-Gunakan jaringan rumah tepercaya dan lewati pembaruan saat uji lokal.
+- `apks/bok-tv.apk` — Karaoke GLNG TV, 1.197.759 byte, SHA-256 `8d2cebb827d20c62d80bb333e918081acd28e7519a607b8e82eba38011b637e0`.
+- `apks/bok-remote.apk` — Karaoke GLNG Remote, 653.502 byte, SHA-256 `e17e3bd14d61b8cb6a0264e176c43d1e150a6afe8d4edc1cb5bd662e7bea5cbd`.
+
+Pasang APK TV di TV dan APK Remote di HP. Keduanya bertanda tangan keystore rilis yang sama dengan versi sebelumnya, jadi bisa menimpa instalasi lama tanpa menghapus data.
+
+File `apks/karaoke-tv-debug.apk` dan `apks/karaoke-remote-debug.apk` adalah build debug lama yang masih disimpan sebagai arsip; jangan dipasang untuk pemakaian.
+
+Untuk build sendiri dari source, gunakan [petunjuk build lokal](docs/build-apk.md). Build uji bertanda **(Uji)** menyimpan data terpisah dari aplikasi rilis. Halaman Remote berasal dari APK TV, jadi kedua aplikasi perlu memakai build yang sama. Gunakan jaringan rumah tepercaya dan lewati pembaruan saat uji lokal.
 
 ## Favorit dan Riwayat
 
@@ -55,7 +60,7 @@ Ketuk ☆ di hasil pencarian, playlist, atau lagu yang sedang diputar untuk meny
 
 ## Update
 
-Update checker versi ini menunjuk `version.json` dan APK di fork `galangbaelah/karaoke-glng`, bukan upstream. Tetap periksa dialog update sebelum memasang.
+Update checker menunjuk `version.json` di fork `galangbaelah/karaoke-glng`, bukan upstream. Isinya sinkron dengan rilis v2.2.0 (220): field `tv` dan `remote` menunjuk `apks/bok-tv.apk` dan `apks/bok-remote.apk` di branch `main`. Tetap periksa dialog update sebelum memasang.
 
 ## Lisensi
 
