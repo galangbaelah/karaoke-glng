@@ -26,6 +26,8 @@ public class KaraokeService extends Service {
     public static volatile String lastError = null;
 
     private volatile KaraokeServer server;
+    private android.os.PowerManager.WakeLock wakeLock;
+    private android.net.wifi.WifiManager.WifiLock wifiLock;
     private MicPlayer micPlayer;
     private volatile Thread retryThread;
     private volatile boolean destroyed = false;
@@ -52,6 +54,25 @@ public class KaraokeService extends Service {
     public void onCreate() {
         super.onCreate();
         promoteForeground();
+        /* v2.2.1: CPU + WiFi tetap menyala selama server jalan.
+           Dulu TV tidak memegang lock apa pun, jadi Doze/WiFi sleep
+           bisa membekukan server di tengah lagu. */
+        android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+        if (pm != null) {
+            wakeLock = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "KaraokeTV:Server");
+            wakeLock.setReferenceCounted(false);
+            try { wakeLock.acquire(); } catch (Exception ignored) {}
+        }
+        android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager)
+                getApplicationContext().getSystemService(WIFI_SERVICE);
+        if (wm != null) {
+            int mode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                    ? android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                    : android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF;
+            wifiLock = wm.createWifiLock(mode, "KaraokeTV:Wifi");
+            wifiLock.setReferenceCounted(false);
+            try { wifiLock.acquire(); } catch (Exception ignored) {}
+        }
         destroyed = false;
 
         KaraokeServer.AssetProvider assets = new KaraokeServer.AssetProvider() {
@@ -109,6 +130,7 @@ public class KaraokeService extends Service {
                             KaraokeServer.newCode(), assets, qr);
                     s.setIpProvider(() -> NetworkUtil.getLocalIpAddress(KaraokeService.this));
                     s.setMicListener(micPlayer);
+                    s.setSessionStoreFile(new java.io.File(getFilesDir(), "sessions.properties"));
                     server = s;
                     try {
                         int port = s.start();
@@ -162,6 +184,12 @@ public class KaraokeService extends Service {
             micPlayer = null;
         }
         if (server != null) server.stop();
+        if (wakeLock != null && wakeLock.isHeld()) {
+            try { wakeLock.release(); } catch (Exception ignored) {}
+        }
+        if (wifiLock != null && wifiLock.isHeld()) {
+            try { wifiLock.release(); } catch (Exception ignored) {}
+        }
         super.onDestroy();
     }
 

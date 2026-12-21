@@ -1,7 +1,7 @@
 {
-  "code": 220,
-  "notes": "v2.2.0: server TV jalan di Android 7, pairing hanya terhubung sesudah auth, reconnect 60 detik tanpa menghapus antrean, mic sekali ketuk sesudah reconnect, antrean anti dobel.",
+  "code": 221,
+  "notes": "v2.2.1: pairing stabil, HP putus sementara tidak menghapus lagu/antrean, token sesi tahan restart TV, heartbeat dan WifiLock/WakeLock.",
   "remote": "https://raw.githubusercontent.com/galangbaelah/karaoke-glng/main/apks/bok-remote.apk",
   "tv": "https://raw.githubusercontent.com/galangbaelah/karaoke-glng/main/apks/bok-tv.apk",
-  "version": "2.2.0"
+  "version": "2.2.1"
 }

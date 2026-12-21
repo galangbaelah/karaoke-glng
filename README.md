@@ -11,10 +11,10 @@ Dua aplikasi Android untuk karaoke di rumah. TV menampilkan video dan suara. HP 
 
 ## Pasang
 
-Versi rilis saat ini **v2.2.0 (220)**. APK rilis ada di `apks/` dan `version.json` menunjuk ke file yang sama:
+Versi rilis saat ini **v2.2.1 (221)**. APK rilis ada di `apks/` dan `version.json` menunjuk ke file yang sama:
 
-- `apks/bok-tv.apk` — Karaoke GLNG TV, 1.197.759 byte, SHA-256 `8d2cebb827d20c62d80bb333e918081acd28e7519a607b8e82eba38011b637e0`.
-- `apks/bok-remote.apk` — Karaoke GLNG Remote, 653.502 byte, SHA-256 `e17e3bd14d61b8cb6a0264e176c43d1e150a6afe8d4edc1cb5bd662e7bea5cbd`.
+- `apks/bok-tv.apk` — Karaoke GLNG TV, 1.201.855 byte, SHA-256 `539552155dde38683010a29432046a9d3d5a9e7288e2f32d5859e57b0798026d`.
+- `apks/bok-remote.apk` — Karaoke GLNG Remote, 653.502 byte, SHA-256 `5636f6bc8880ab2fa98ed28dd525dce11b957fe26b9c96ac5ff719fb554f5d7b`.
 
 Pasang APK TV di TV dan APK Remote di HP. Keduanya bertanda tangan keystore rilis yang sama dengan versi sebelumnya, jadi bisa menimpa instalasi lama tanpa menghapus data.
 
@@ -60,7 +60,7 @@ Ketuk ☆ di hasil pencarian, playlist, atau lagu yang sedang diputar untuk meny
 
 ## Update
 
-Update checker menunjuk `version.json` di fork `galangbaelah/karaoke-glng`, bukan upstream. Isinya sinkron dengan rilis v2.2.0 (220): field `tv` dan `remote` menunjuk `apks/bok-tv.apk` dan `apks/bok-remote.apk` di branch `main`. Tetap periksa dialog update sebelum memasang.
+Update checker menunjuk `version.json` di fork `galangbaelah/karaoke-glng`, bukan upstream. Isinya sinkron dengan rilis v2.2.1 (221): field `tv` dan `remote` menunjuk `apks/bok-tv.apk` dan `apks/bok-remote.apk` di branch `main`. Tetap periksa dialog update sebelum memasang.
 
 ## Lisensi
 

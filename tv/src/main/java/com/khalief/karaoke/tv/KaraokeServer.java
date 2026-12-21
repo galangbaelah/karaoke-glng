@@ -98,6 +98,47 @@ public class KaraokeServer {
        terasa cuma kuat 5 menitan. */
     static final long SESSION_TTL_MS = 12L * 60 * 60 * 1000;
     private final ConcurrentHashMap<String, Long> sessions = new ConcurrentHashMap<>();
+    /* v2.2.1: token sesi disimpan ke file internal TV supaya tahan
+       restart proses KaraokeService (START_STICKY). Dulu token hanya
+       di RAM: proses direstart OS = semua token hilang, HP reconnect
+       ditolak 4001 dan berhenti permanen. */
+    private volatile java.io.File sessionStoreFile;
+
+    public void setSessionStoreFile(java.io.File file) {
+        this.sessionStoreFile = file;
+        loadSessions();
+    }
+
+    private synchronized void loadSessions() {
+        java.io.File f = sessionStoreFile;
+        if (f == null || !f.isFile()) return;
+        java.util.Properties props = new java.util.Properties();
+        try (java.io.FileInputStream in = new java.io.FileInputStream(f)) {
+            props.load(in);
+            long now = System.currentTimeMillis();
+            for (String token : props.stringPropertyNames()) {
+                try {
+                    long until = Long.parseLong(props.getProperty(token));
+                    if (token.length() >= 32 && until > now) sessions.put(token, until);
+                } catch (Exception ignored) {}
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private synchronized void saveSessions() {
+        java.io.File f = sessionStoreFile;
+        if (f == null) return;
+        java.util.Properties props = new java.util.Properties();
+        long now = System.currentTimeMillis();
+        for (java.util.Map.Entry<String, Long> e : sessions.entrySet()) {
+            if (e.getValue() != null && e.getValue() > now) {
+                props.setProperty(e.getKey(), String.valueOf(e.getValue()));
+            }
+        }
+        try (java.io.FileOutputStream out = new java.io.FileOutputStream(f)) {
+            props.store(out, "Karaoke GLNG active sessions");
+        } catch (Exception ignored) {}
+    }
 
     String issueSession() {
         byte[] b = new byte[24];
@@ -106,6 +147,7 @@ public class KaraokeServer {
         for (byte x : b) sb.append(String.format("%02x", x));
         String token = sb.toString();
         sessions.put(token, System.currentTimeMillis() + SESSION_TTL_MS);
+        saveSessions();
         return token;
     }
 
@@ -113,8 +155,9 @@ public class KaraokeServer {
         if (token == null || token.length() < 32) return false;
         Long until = sessions.get(token);
         if (until == null) return false;
-        if (System.currentTimeMillis() > until) { sessions.remove(token); return false; }
+        if (System.currentTimeMillis() > until) { sessions.remove(token); saveSessions(); return false; }
         sessions.put(token, System.currentTimeMillis() + SESSION_TTL_MS); // geser kedaluwarsa
+        saveSessions();
         return true;
     }
 
@@ -588,7 +631,7 @@ public class KaraokeServer {
             this.parent = parent;
             // Seperti NanoHTTPD, izinkan restart segera setelah koneksi masuk TIME_WAIT.
             setReuseAddr(true);
-            setConnectionLostTimeout(10);
+            setConnectionLostTimeout(35); // v2.2.1: toleransi jitter WiFi/layar HP mati
         }
 
         /** Kirim pesan ke semua halaman TV yang sudah auth. */
