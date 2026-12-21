@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Karaoke GLNG</title>
-<meta name="theme-color" content="#06142e">
-<style id="critical-splash">html,body{background:#040b21;color:#e2e8f0;margin:0}.splash{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#040b21;font-family:system-ui,sans-serif}.splash-mic{font-size:84px}.splash-title{font-size:42px;font-weight:800;font-style:italic}</style>
+<meta name="theme-color" content="#070D19">
+<style id="critical-splash">html,body{background:#070D19;color:#e2e8f0;margin:0}.splash{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#070D19;font-family:system-ui,sans-serif}.splash-mic{font-size:84px}.splash-title{font-size:42px;font-weight:800;font-style:italic}</style>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div id="splash" class="splash" aria-hidden="true"><div class="splash-mic">🎤</div><div class="splash-title">KARAOKE <span class="brand-glng">GLNG</span></div><div class="splash-sub">Navy Premium · nyanyi bareng di rumah</div><div class="splash-wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+<div id="splash" class="splash" aria-hidden="true"><img class="splash-logo" src="logo-kg.png" alt="Karaoke GLNG"><div class="splash-title">KARAOKE <span class="brand-glng">GLNG</span></div><div class="splash-sub">Navy Premium · nyanyi bareng di rumah</div><div class="splash-wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
 <div id="onboardModal" class="about-modal hidden"><div class="about-card onboard-card">
 <div class="about-title">🎤 KARAOKE <span class="brand-glng">GLNG</span></div>
 <div id="onboardBody" class="onboard-body"></div>
@@ -39,10 +39,25 @@
       <button id="btnExitWait" class="btn exit-btn">✕ Keluar</button>
     </div>
   </div>
+  <!-- v2.5.0 layar tunggu karaoke (HP terhubung, belum ada lagu) -->
+  <div id="idleScreen" class="idle-screen hidden">
+    <div class="idle-top"><span class="idle-chip"><img src="logo-kg.png" alt=""> KARAOKE GLNG TV</span><span id="idlePhone" class="idle-phone"><i></i> HP Terhubung</span></div>
+    <div class="idle-center">
+      <img class="idle-logo" src="logo-kg.png" alt="Karaoke GLNG">
+      <div class="idle-title">Pilih lagu dari HP</div>
+      <div class="idle-sub">Cari lagu favorit Anda di aplikasi Remote untuk mulai bernyanyi.</div>
+      <div class="idle-wave"><span>🎤</span><i></i></div>
+    </div>
+    <div class="idle-cards">
+      <div class="idle-card"><div class="idle-card-label">↺ LAGU TERAKHIR</div><div id="idleLast" class="idle-card-title">Belum ada lagu diputar</div><div class="idle-card-sub">Putar lagi dari HP</div></div>
+      <div class="idle-card"><div class="idle-card-label">☰ ANTREAN BERIKUTNYA</div><div id="idleNext" class="idle-card-title">Antrean kosong · Tambah lagu dari HP</div><div class="idle-card-sub">Lagu berikutnya tampil di sini</div></div>
+    </div>
+    <div class="idle-actions"><button id="btnLocalIdle" class="btn ghost-tv">🎵 File Lokal</button><button id="btnExitIdle" class="btn exit-btn">✕ Keluar</button></div>
+  </div>
   <!-- Layar player -->
   <div id="playerScreen" class="player-screen hidden">
     <div id="playerWrap"><div id="player"></div></div>
-    <div id="tvOverlayTop" class="tv-overlay-top"><span class="tv-ov-brand">🎤 KARAOKE <span class="brand-glng">GLNG</span></span><span id="tvOvQuality" class="chip">480p</span></div>
+    <div id="tvOverlayTop" class="tv-overlay-top"><span class="tv-ov-brand"><img class="brand-logo tv" src="logo-kg.png" alt=""> KARAOKE <span class="brand-glng">GLNG</span></span><span id="tvOvQuality" class="chip">480p</span></div>
     <div id="tvBuffering" class="tv-buffering hidden"><div class="spinner"></div><div>Memuat lagu…</div></div>
     <div id="nowBar" class="now-bar">
       <div class="now-text">
@@ -94,7 +109,7 @@
 <!-- ============ MODE PHONE ============ -->
 <div id="phoneView" class="hidden">
   <header class="phone-header">
-    <div class="phone-title"><span class="brand-mic">🎤</span> KARAOKE <span class="brand-glng">GLNG</span><div class="brand-sub">Remote karaoke di HP kamu</div></div>
+    <div class="phone-title"><img class="brand-logo" src="logo-kg.png" alt="Karaoke GLNG"> KARAOKE <span class="brand-glng">GLNG</span><div class="brand-sub">Remote karaoke di HP kamu</div></div>
     <div class="conn-right">
       <button id="btnTheme" class="btn small" title="Tema tampilan">🎨 Sistem</button>
       <button id="btnDisconnect" class="btn small danger-outline">Putus</button>
@@ -172,6 +187,7 @@
         <option value="medium">Hemat 360p</option>
         <option value="large" selected>Seimbang 480p</option>
         <option value="hd720">Jernih 720p</option>
+        <option value="hd1080">Full HD 1080p</option>
         <option value="default">Auto YouTube</option>
       </select> <span id="qualityActive" class="quality-active"></span>
     </div>
@@ -294,6 +310,6 @@
   </div>
 </div>
 
-<script src="app.js?v=2.4.1"></script>
+<script src="app.js?v=2.5.0"></script>
 </body>
 </html>

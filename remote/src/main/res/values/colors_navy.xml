@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Navy Premium Palette -->
-    <color name="navy_950">#020617</color>
-    <color name="navy_900">#0B1021</color>
-    <color name="navy_800">#151B2E</color>
+    <color name="navy_950">#070D19</color>
+    <color name="navy_900">#0E1729</color>
+    <color name="navy_800">#142038</color>
     <color name="navy_700">#1E293B</color>
     <color name="navy_600">#27354F</color>
 

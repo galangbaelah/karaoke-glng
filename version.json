@@ -1,7 +1,7 @@
 {
-  "code": 241,
-  "notes": "v2.4.1: tambah lagu masuk Pilihan dulu, Kirim & Putar memindahkan ke Antrean TV lalu Pilihan kosong; status hijau tidak tertimpa kuning; angka tab Antrean sesuai isi.",
+  "code": 250,
+  "notes": "v2.5.0: tampilan Navy Premium Gemini, logo KG ikon/header/splash, layar tunggu TV Pilih lagu dari HP, kualitas Full HD 1080p bila sumber menyediakan.",
   "remote": "https://raw.githubusercontent.com/galangbaelah/karaoke-glng/main/apks/bok-remote.apk",
   "tv": "https://raw.githubusercontent.com/galangbaelah/karaoke-glng/main/apks/bok-tv.apk",
-  "version": "2.4.1"
+  "version": "2.5.0"
 }

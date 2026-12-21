@@ -69,7 +69,7 @@ public class ScannerActivity extends Activity {
         super.onCreate(savedInstanceState);
 
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(0xFF040B21);
+        root.setBackgroundColor(0xFF070D19);
 
         textureView = new TextureView(this);
         root.addView(textureView, new FrameLayout.LayoutParams(
@@ -80,8 +80,8 @@ public class ScannerActivity extends Activity {
         hintText.setTextColor(0xFFFFFFFF);
         hintText.setTextSize(18);
         hintText.setGravity(Gravity.CENTER);
-        GradientDrawable hintBg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xE6071633, 0xE63B1470});
-        hintBg.setCornerRadius(48); hintBg.setStroke(2, 0xFF38BDF8);
+        GradientDrawable hintBg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xE60E1729, 0xE6142038});
+        hintBg.setCornerRadius(48); hintBg.setStroke(2, 0xFF60A5FA);
         hintText.setBackground(hintBg);
         hintText.setPadding(16, 24, 16, 24);
         FrameLayout.LayoutParams hintLp = new FrameLayout.LayoutParams(
@@ -92,7 +92,7 @@ public class ScannerActivity extends Activity {
         View scanFrame = new View(this);
         GradientDrawable frameBg = new GradientDrawable();
         frameBg.setColor(0x00000000); frameBg.setCornerRadius(72);
-        frameBg.setStroke(6, 0xFF22D3EE);
+        frameBg.setStroke(6, 0xFF60A5FA);
         scanFrame.setBackground(frameBg);
         FrameLayout.LayoutParams frameLp = new FrameLayout.LayoutParams(720, 720);
         frameLp.gravity = Gravity.CENTER;
@@ -102,7 +102,7 @@ public class ScannerActivity extends Activity {
         cancelBtn.setText("\u2715  Batal");
         cancelBtn.setTextColor(0xFFFFFFFF); cancelBtn.setTextSize(17);
         cancelBtn.setPadding(72, 28, 72, 28);
-        GradientDrawable btnBg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xFF22D3EE, 0xFF2563EB, 0xFF9333EA});
+        GradientDrawable btnBg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xFF60A5FA, 0xFF2563EB, 0xFF9333EA});
         btnBg.setCornerRadius(999); cancelBtn.setBackground(btnBg);
         cancelBtn.setOnClickListener(new View.OnClickListener() {
             @Override

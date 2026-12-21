@@ -10,7 +10,7 @@
   var WS_PORT = 8081;
   /* Versi aplikasi — UBAH BARENG android:versionName di kedua
      AndroidManifest.xml (tv + remote) tiap kali rilis baru. */
-  var APP_VERSION = '2.4.1';
+  var APP_VERSION = '2.5.0';
   document.body.classList.add(MODE === 'tv' ? 'mode-tv' : 'mode-phone');
 
   function $(id) { return document.getElementById(id); }
@@ -423,7 +423,7 @@
      Default 480p (large): teks karaoke tetap terbaca, beban jaringan
      jauh di bawah 720/1080p. YouTube bisa mengabaikan saran ini. */
   var videoQuality = 'large', buffering = false;
-  var QUALITIES = ['default','small','medium','large','hd720'];
+  var QUALITIES = ['default','small','medium','large','hd720','hd1080'];
   var player = null, playerReady = false, ytLoaded = false, pendingVideo = null;
   var sessionEpoch = null;
   var hadPhone = false;
@@ -814,6 +814,7 @@
   function showTv(id) {
     $('waitScreen').classList.toggle('hidden', id !== 'wait');
     $('playerScreen').classList.toggle('hidden', id !== 'player');
+    var idle = $('idleScreen'); if (idle) idle.classList.toggle('hidden', id !== 'idle');
   }
 
   /* HP terakhir putus: sesi selesai — matikan lagu, bersihkan antrean,
@@ -985,14 +986,19 @@
      antrean habis / lagu lokal berhenti tapi HP masih terhubung:
      TV TIDAK balik ke QR. QR hanya untuk belum ada HP. */
   function showTvIdle() {
-    showTv('player');
-    var nt = $('nowTitle'); if (nt) nt.textContent = '🎤 Antrean habis';
-    var nx = $('nextTitle');
-    if (nx) nx.textContent = 'Tambah lagu berikutnya dari HP';
-    pokeOverlay();
+    /* v2.5.0: layar tunggu penuh (bukan player kosong yang auto-hide
+       jadi ungu polos): status HP, lagu terakhir, antrean berikutnya. */
+    var last = history.length ? history[history.length - 1] : null;
+    var il = $('idleLast'); if (il) il.textContent = last ? last.title : 'Belum ada lagu diputar';
+    var inx = $('idleNext');
+    if (inx) inx.textContent = queue.length ? queue[0].title : 'Antrean kosong · Tambah lagu dari HP';
+    var ip = $('idlePhone');
+    if (ip) ip.innerHTML = '<i></i> ' + (hadPhone ? 'HP Terhubung' : 'Menunggu HP');
+    showTv('idle');
   }
   function playNext() {
     if (queue.length > 0) { playNow(queue.shift()); return; }
+    if (current) history.push(current);
     stopStream();
     if (hadPhone) showTvIdle(); else showTv('wait');
     broadcast();
@@ -1025,7 +1031,7 @@
     if (!current) return;
     $('nowTitle').textContent = '▶ ' + current.title;
     $('nextTitle').textContent = queue.length > 0 ? 'Berikutnya: ' + queue[0].title : 'Antrean kosong, tambah lagu dari HP';
-    var qc = $('tvOvQuality'); if (qc) qc.textContent = ({medium:'360p',large:'480p',hd720:'720p',default:'Auto'})[videoQuality] || videoQuality;
+    var qc = $('tvOvQuality'); if (qc) qc.textContent = ({medium:'360p',large:'480p',hd720:'720p',hd1080:'1080p',default:'Auto'})[videoQuality] || videoQuality;
     var tb = $('tvBuffering'); if (tb) tb.classList.toggle('hidden', !buffering);
     /* v2.0.9: JANGAN pokeOverlay di sini. broadcast() jalan tiap
        1 dtk saat lagu diputar, jadi timer sembunyi 3,5 dtk selalu
@@ -1245,6 +1251,8 @@
     var ex1 = $('btnExitWait'); if (ex1) ex1.onclick = exitApp;
     var ex2 = $('btnExitPlayer'); if (ex2) ex2.onclick = exitApp;
     var ab = $('btnAboutWait'); if (ab) ab.onclick = openAbout;
+    var ex3 = $('btnExitIdle'); if (ex3) ex3.onclick = exitApp;
+    var li = $('btnLocalIdle'); if (li) li.onclick = openLocalModal;
     /* Transpose file lokal: tombol + modal di layar tunggu dan
        tombol kecil di bar bawah player. Di browser biasa (tanpa bridge
        Android) tombolnya tetap ada tapi tidak memutar apa-apa. */
@@ -2009,7 +2017,7 @@
       if (qsEl && document.activeElement !== qsEl) qsEl.value = s.quality;
       var ql = $('qualityActive');
       if (ql) {
-        var names = { medium: '360p', large: '480p', hd720: '720p', default: 'Auto', small: '240p', tiny: '144p' };
+        var names = { medium: '360p', large: '480p', hd720: '720p', hd1080: '1080p', default: 'Auto', small: '240p', tiny: '144p' };
         ql.textContent = 'Aktif di TV: ' + (names[s.actualQuality] || names[s.quality] || s.quality);
       }
     }

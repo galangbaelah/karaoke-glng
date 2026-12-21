@@ -331,10 +331,12 @@ public class VideoDownloader {
                 return;
             }
             synchronized (this) {
-                streamUrl = set.muxedUrl != null ? set.muxedUrl : set.videoUrl;
+                streamUrl = set.preferDash1080() ? set.videoUrl : (set.muxedUrl != null ? set.muxedUrl : set.videoUrl);
                 persistState();
             }
-            if (set.muxedUrl != null) {
+            if (set.preferDash1080()) {
+                downloadDashPair(vid, ttl, set, null);
+            } else if (set.muxedUrl != null) {
                 downloadToFile(vid, ttl, set.muxedUrl, null, 0);
             } else {
                 downloadDashPair(vid, ttl, set, null);
@@ -356,7 +358,7 @@ public class VideoDownloader {
                 return;
             }
             synchronized (this) {
-                streamUrl = set.muxedUrl != null ? set.muxedUrl : set.videoUrl;
+                streamUrl = set.preferDash1080() ? set.videoUrl : (set.muxedUrl != null ? set.muxedUrl : set.videoUrl);
                 persistState();
             }
             if (set.muxedUrl != null) {
@@ -414,6 +416,8 @@ public class VideoDownloader {
         String muxedUrl; // itag 22/18, video+audio
         String videoUrl; // adaptive video MP4 avc1 (itag 136/135/134/133/160)
         String audioUrl; // adaptive audio MP4 AAC (itag 140/139)
+        int videoItag;
+        boolean preferDash1080() { return videoItag == 137 && videoUrl != null && audioUrl != null; }
         boolean isDash() { return muxedUrl == null && videoUrl != null && audioUrl != null; }
         boolean usable() { return muxedUrl != null || isDash(); }
     }
@@ -458,15 +462,19 @@ public class VideoDownloader {
                         || (type != null && type.contains("mp4"));
                 if (!mp4) continue;
                 int itag = f.optInt("itag", 0);
-                if (itag == 22) { set.muxedUrl = url; return set; }
+                if (itag == 22 && set.muxedUrl == null) set.muxedUrl = url;
                 if (itag == 18 && best18 == null) best18 = url;
             }
-            if (best18 != null) { set.muxedUrl = best18; return set; }
+            if (set.muxedUrl == null && best18 != null) set.muxedUrl = best18;
         }
         JSONArray adaptive = root.optJSONArray("adaptiveFormats");
         if (adaptive != null) {
-            set.videoUrl = pickAdaptive(adaptive, true,
-                    new int[]{136, 135, 134, 133, 160});
+            /* v2.5.0: 1080p (itag 137 avc1) dulu bila sumber Invidious
+               menyediakan, fallback aman 720p ke bawah. */
+            for (int want : new int[]{137, 136, 135, 134, 133, 160}) {
+                set.videoUrl = pickAdaptive(adaptive, true, new int[]{want});
+                if (set.videoUrl != null) { set.videoItag = want; break; }
+            }
             set.audioUrl = pickAdaptive(adaptive, false,
                     new int[]{140, 139});
         }
