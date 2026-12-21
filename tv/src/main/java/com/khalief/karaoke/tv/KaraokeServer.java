@@ -33,18 +33,6 @@ public class KaraokeServer {
         byte[] getQrPng() throws Exception;
     }
 
-    /** Mic HP (v1.3.0): suara mentah dari HP diteruskan ke sisi native TV
-        untuk diputar via AudioTrack. Server tetap bebas API Android. */
-    public interface MicListener {
-        void onMicAudio(byte[] data, int length);
-        void onMicState(boolean on);
-        /** Volume mic 0.0-1.0, berlaku langsung walau mic sedang ON. */
-        void onMicVolume(float volume);
-    }
-
-    private volatile MicListener micListener;
-
-    public void setMicListener(MicListener l) { micListener = l; }
 
     public static final int HTTP_PORT = 8080;
     public static final int WS_PORT = 8081;
@@ -355,6 +343,7 @@ public class KaraokeServer {
                 nextIpCheck = now + 3000;
                 String current = provider.currentIp();
                 ip = current == null ? "127.0.0.1" : current;
+                currentIp = ip;
             }
             expireSession(System.currentTimeMillis());
         } catch (Exception ignored) {}
@@ -376,15 +365,13 @@ public class KaraokeServer {
 
     synchronized boolean join(String got, boolean mic, String sess) {
         expireSession(System.currentTimeMillis());
-        if ((!checkCode(got) && !checkSession(sess)) || (mic && phoneCount == 0)) return false;
-        if (!mic) {
-            // QR yang dipindai persis saat rotasi tetap berlaku untuk sesi ini.
-            if (got != null && got.equals(prevCode)) prevCodeUntil = Long.MAX_VALUE;
-            phoneCount++;
-            reconnectUntil = 0;
-            currentPhoneConnected = true;
-            if (phoneCount == 1 && ws != null) ws.sendToTv("{\"type\":\"peer_joined\"}");
-        }
+        if (mic || (!checkCode(got) && !checkSession(sess))) return false;
+        // QR yang dipindai persis saat rotasi tetap berlaku untuk sesi ini.
+        if (got != null && got.equals(prevCode)) prevCodeUntil = Long.MAX_VALUE;
+        phoneCount++;
+        reconnectUntil = 0;
+        currentPhoneConnected = true;
+        if (phoneCount == 1 && ws != null) ws.sendToTv("{\"type\":\"peer_joined\"}");
         return true;
     }
 
@@ -464,6 +451,7 @@ public class KaraokeServer {
             if (uri.equals("/app.js")) {
                 return serveAsset("app.js", "text/javascript");
             }
+            if (uri.equals("/manrope.ttf")) return serveAsset("manrope.ttf", "font/ttf");
             if (uri.equals("/style.css")) {
                 return serveAsset("style.css", "text/css");
             }
@@ -623,12 +611,6 @@ public class KaraokeServer {
             }
             return startedOk;
         }
-        /* Koneksi mic native HP (auth dengan "mic":true): ditandai supaya
-           saat koneksi ini putus, TV tahu mic berhenti walau UI HP masih
-           terhubung. */
-        private final Set<WebSocket> micConns =
-                Collections.newSetFromMap(new ConcurrentHashMap<WebSocket, Boolean>());
-
         KaraokeWsServer(InetSocketAddress addr, KaraokeServer parent) {
             super(addr);
             this.parent = parent;
@@ -667,24 +649,7 @@ public class KaraokeServer {
         private void forget(WebSocket conn) {
             String role = roles.remove(conn);
             authed.remove(conn);
-            /* Koneksi mic putus (HP mati / stream dimatikan): matikan
-               pemutaran mic di TV + hilangkan indikator di layar TV.
-               v1.3.1: hanya kalau tidak ada lagi koneksi mic lain -
-               kalau HP baru saja auth mic pengganti, jangan kirim
-               mic-off palsu yang mematikan mic yang baru jalan. */
-            if (micConns.remove(conn) && micConns.isEmpty()) {
-                MicListener l = parent.micListener;
-                if (l != null) {
-                    try { l.onMicState(false); } catch (Exception ignored) {}
-                }
-                sendToTv("{\"type\":\"mic\",\"on\":false}");
-            }
-            if ("phone".equals(role)) {
-                parent.phoneDisconnected();
-                if (!parent.isPhoneConnected()) {
-                    for (WebSocket mic : micConns) mic.close(4000, "controller disconnected");
-                }
-            }
+            if ("phone".equals(role)) parent.phoneDisconnected();
         }
 
         @Override
@@ -729,20 +694,7 @@ public class KaraokeServer {
                     if (parent.join(got, mic, sess)) {
                         parent.authSucceeded(remoteIp);
                         authed.add(conn);
-                        roles.put(conn, mic ? "mic" : "phone");
-                        if (mic) {
-                            micConns.add(conn);
-                            /* Hanya satu HP dalam satu sesi: koneksi mic
-                               lama yang masih tercatat (mis. soket
-                               setengah mati) dibuang supaya tidak
-                               menyangkut saat HP sambung ulang mic. */
-                            for (WebSocket old : new java.util.ArrayList<>(micConns)) {
-                                if (old != conn && old.isOpen()) {
-                                    try { old.close(4000, "mic replaced"); }
-                                    catch (Exception ignored) {}
-                                }
-                            }
-                        }
+                        roles.put(conn, "phone");
                         String token = parent.checkSession(sess) ? sess : parent.issueSession();
                         conn.send("{\"type\":\"hello\",\"ok\":true,\"epoch\":" + parent.sessionEpoch + ",\"session\":\"" + token + "\"}");
                     } else {
@@ -761,23 +713,10 @@ public class KaraokeServer {
                 try { conn.send("{\"type\":\"pong\"}"); } catch (Exception ignored) {}
                 return;
             }
-            /* Mic HP on/off: beri tahu sisi native TV (putar/berhenti
-               AudioTrack) lalu teruskan ke halaman TV untuk indikator. */
-            if ("mic".equals(jsonField(message, "type"))) {
-                Boolean on = jsonBool(message, "on");
-                if (on != null && parent.micListener != null) {
-                    try { parent.micListener.onMicState(on); } catch (Exception ignored) {}
-                }
-            }
-            /* Volume mic (0-100): beri tahu sisi native TV, diterapkan
-               sebagai gain AudioTrack mic, berlaku langsung saat mic ON. */
-            if ("mic_vol".equals(jsonField(message, "type"))) {
-                Integer v = jsonInt(message, "value");
-                if (v != null && parent.micListener != null) {
-                    float vol = Math.max(0, Math.min(100, v)) / 100f;
-                    try { parent.micListener.onMicVolume(vol); } catch (Exception ignored) {}
-                }
-            }
+            String type = jsonField(message, "type");
+            if ("mic".equals(type) || "mic_vol".equals(type)) return;
+            // Only the TV can acknowledge playlist changes.
+            if ("state".equals(type) && !"tv".equals(roles.get(conn))) return;
             // relay ke semua klien lain yang sudah auth
             Collection<WebSocket> all = getConnections();
             for (WebSocket c : all) {
@@ -787,19 +726,9 @@ public class KaraokeServer {
             }
         }
 
-        /* Frame biner dari HP: suara mic mentah (PCM 16-bit mono 16kHz,
-           10ms per frame). Diteruskan ke sisi native TV saja, TIDAK
-           di-relay ke halaman web (halaman cuma butuh indikator on/off). */
         @Override
         public void onMessage(WebSocket conn, ByteBuffer bytes) {
-            if (!authed.contains(conn)) return;
-            if (!"mic".equals(roles.get(conn)) || !parent.isPhoneConnected()) return;
-            if (!micConns.contains(conn)) return; // hanya koneksi mic
-            MicListener l = parent.micListener;
-            if (l == null) return;
-            byte[] data = new byte[bytes.remaining()];
-            bytes.get(data);
-            try { l.onMicAudio(data, data.length); } catch (Exception ignored) {}
+            conn.close(1003, "text only");
         }
 
         @Override

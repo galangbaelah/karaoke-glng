@@ -185,11 +185,16 @@ async function main() {
   const batch = p2.ws().sent.slice(sent0);
   check('satu playlist_play utuh AAA,BBB,CCC', batch.length === 1 &&
     batch[0].type === 'playlist_play' && batch[0].items.map(it => it.videoId).join(',') === 'AAA,BBB,CCC', batch);
+  check('Pilihan bertahan sebelum TV mengonfirmasi', p2.saved().length === 3);
+  p2.el('btnPlayPlaylist').onclick();
+  check('ketukan ganda sebelum konfirmasi diabaikan', p2.ws().sent.length === sent0 + 1);
+  p2.state(S(['BBB', 'CCC']), {videoId:'AAA',title:'Lagu A'});
   check('Pilihan kosong sesudah terkirim', p2.saved().length === 0 && p2.rows().length === 0, p2.saved());
   p2.el('btnPlayPlaylist').onclick();
   check('tekan lagi saat kosong: tidak kirim apa-apa', p2.ws().sent.length === sent0 + 1, p2.ws().sent.length);
   p2.state(S(['BBB', 'CCC']), {videoId:'AAA',title:'Lagu A'});
   p2.el('btnClearQueue').onclick();
+  p2.el('btnConfirm').onclick();
   check('kosongkan antrean TV terkirim', p2.ws().sent.at(-1).type === 'queue_clear');
   p2.state([], null); // TV mengonfirmasi antrean kosong
 
@@ -222,6 +227,33 @@ async function main() {
   check('Pilihan terbaca pada port baru', moved.rows().length === 1);
   moved.rows()[0].children.find(b => b.className === 'queue-remove').onclick({ stopPropagation() {} });
   check('salinan lama tidak menggantikan perubahan baru', bootPhone(storage, bridge).rows().length === 0);
+
+  console.log('== skenario 7: putus sebelum konfirmasi dan kapasitas TV ==');
+  const offline = makeStorage();
+  offline.setItem('karaokePlaylist.v1', JSON.stringify(S(['AAA', 'BBB'])));
+  const pending = bootPhone(offline);
+  await sleep(55);
+  pending.ready();
+  pending.el('singer').value = 'Nara';
+  pending.el('btnPlayPlaylist').onclick();
+  const request = pending.ws().sent.at(-1);
+  check('penyanyi ikut setiap lagu', request.items.every(it => it.singer === 'Nara'));
+  pending.ws().close();
+  check('putus selama kirim tidak menghapus pilihan', pending.saved().length === 2);
+  pending.el('btnReconnect').onclick();
+  await sleep(55);
+  pending.ready();
+  pending.state(request.items, null);
+  check('state setelah reconnect mengonfirmasi kiriman', pending.saved().length === 0);
+  offline.setItem('karaokePlaylist.v1', JSON.stringify(S(['CCC', 'DDD'])));
+  const partial = bootPhone(offline);
+  await sleep(55);
+  partial.ready();
+  partial.el('btnPlayPlaylist').onclick();
+  const items = partial.ws().sent.at(-1);
+  partial.ws().onmessage({data:JSON.stringify({type:'state',batchId:items.batchId,
+    current:items.items[0], queue:[], playing:true})});
+  check('lagu yang tidak diterima tetap di HP', partial.saved().map(it => it.videoId).join() === 'DDD');
 
   console.log('\n' + pass + ' lolos, ' + fail + ' gagal');
   process.exit(fail ? 1 : 0);

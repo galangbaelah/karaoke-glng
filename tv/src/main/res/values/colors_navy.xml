@@ -1,19 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="navy_950">#070D19</color>
-    <color name="navy_900">#0E1729</color>
-    <color name="navy_800">#142038</color>
-    <color name="navy_700">#1E293B</color>
-    <color name="cyan_400">#22D3EE</color>
     <color name="blue_500">#3B82F6</color>
-    <color name="violet_500">#8B5CF6</color>
-    <color name="fuchsia_400">#E879F9</color>
-    <color name="slate_200">#E2E8F0</color>
-    <color name="slate_400">#94A3B8</color>
     <color name="slate_500">#64748B</color>
-    <color name="emerald_400">#34D399</color>
-    <color name="amber_400">#FBBF24</color>
-    <color name="rose_500">#F43F5E</color>
     <color name="white">#FFFFFF</color>
-    <color name="black">#000000</color>
 </resources>

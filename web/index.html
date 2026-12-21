@@ -1,298 +1,211 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="id">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#081327">
 <title>Karaoke GLNG</title>
-<meta name="theme-color" content="#070D19">
-<style id="critical-splash">html,body{background:#070D19;color:#e2e8f0;margin:0}.splash{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#070D19;font-family:system-ui,sans-serif}.splash-mic{font-size:84px}.splash-title{font-size:42px;font-weight:800;font-style:italic}</style>
-<link rel="stylesheet" href="style.css">
+<style>html,body{margin:0;background:#081327;color:#f6faff}.hidden{display:none!important}</style>
+<link rel="stylesheet" href="style.css?v=260">
 </head>
 <body>
-<div id="splash" class="splash" aria-hidden="true"><img class="splash-logo" src="logo-kg.png" alt="Karaoke GLNG"><div class="splash-title">KARAOKE <span class="brand-glng">GLNG</span></div><div class="splash-sub">Navy Premium · nyanyi bareng di rumah</div><div class="splash-wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
-<div id="onboardModal" class="about-modal hidden"><div class="about-card onboard-card">
-<div class="about-title">🎤 KARAOKE <span class="brand-glng">GLNG</span></div>
-<div id="onboardBody" class="onboard-body"></div>
-<div class="onboard-dots" id="onboardDots"></div>
-<button id="btnOnboardNext" class="btn primary about-close">Lanjut</button>
-<button id="btnOnboardSkip" class="btn ghost about-close">Lewati</button>
-</div></div>
-
-<!-- ============ MODE TV ============ -->
+<svg class="sprites" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></symbol>
+  <symbol id="list" viewBox="0 0 24 24"><path d="M3 5h10M3 11h9M3 17h5M17 17V5l5 2"/><circle cx="14" cy="17" r="3"/></symbol>
+  <symbol id="file" viewBox="0 0 24 24"><path d="M3 18v2h18v-2M12 3v12m-5-5 5 5 5-5"/></symbol>
+  <symbol id="star" viewBox="0 0 24 24"><path d="M12 2 15 9 22 10 17 15 18 22 12 18 6 22 7 15 2 10 9 9Z"/></symbol>
+  <symbol id="prev" viewBox="0 0 24 24"><path d="M5 5v14M19 5 9 12l10 7Z"/></symbol>
+  <symbol id="replay" viewBox="0 0 24 24"><path d="M5 9a8 8 0 1 1 0 7M5 3v6h6"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M7 4v16l12-8Z" fill="currentColor"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4"/></symbol>
+  <symbol id="vinyl" viewBox="0 0 400 400">
+    <circle cx="200" cy="200" r="197" fill="#13233d" stroke="#53728c" stroke-width="2"/>
+    <g fill="none" stroke="#2c4862" stroke-width="2">
+      <circle cx="200" cy="200" r="184"/><circle cx="200" cy="200" r="178"/><circle cx="200" cy="200" r="168"/>
+      <circle cx="200" cy="200" r="151"/><circle cx="200" cy="200" r="145"/><circle cx="200" cy="200" r="139"/>
+      <circle cx="200" cy="200" r="133"/><circle cx="200" cy="200" r="116"/><circle cx="200" cy="200" r="110"/>
+      <circle cx="200" cy="200" r="104"/><circle cx="200" cy="200" r="98"/><circle cx="200" cy="200" r="88"/>
+    </g>
+    <g fill="none" stroke="#5cebc7" stroke-linecap="round">
+      <path stroke-width="5" d="M24 200A176 176 0 0 1 135 36M365 200A165 165 0 0 1 240 360"/>
+      <path stroke-width="2" d="M47 230A155 155 0 0 1 135 59M348 220A155 155 0 0 1 271 337"/>
+    </g>
+    <circle cx="200" cy="200" r="78" fill="#ff866e"/>
+    <circle cx="200" cy="200" r="60" stroke="#081327" stroke-width="2" fill="none"/>
+    <path d="M177 163q0-6 6-3l59 36q6 4 0 8l-59 36q-6 3-6-3Z" fill="#081327"/>
+    <path fill="#5cebc7" d="M320 15q6 52 53 57-47 6-53 57-5-51-53-57 48-5 53-57"/>
+  </symbol>
+</svg>
+<div id="splash" aria-hidden="true"><img src="logo-kg.png" alt="">Karaoke GLNG</div>
 <div id="tvView" class="hidden">
-  <!-- Layar tunggu -->
-  <div id="waitScreen" class="wait-screen">
-    <div class="wait-title">🎤 KARAOKE GLNG TV</div>
-    <div class="wait-sub">Scan QR dari HP untuk mulai karaoke</div>
-    <img id="qrImg" class="qr-img" src="/qr.png" alt="QR pairing">
-    <div class="wait-code-label">atau masukkan kode di HP:</div>
-    <div id="pairCode" class="wait-code">------</div>
-    <div id="phoneConnectedBanner" class="phone-connected hidden">✓ HP TERHUBUNG — cari lagu dari HP</div>
-        <div id="qrCountdown" class="wait-countdown">QR baru dalam 120 dtk</div>
-    <div id="waitIp" class="wait-ip"></div>
-    <div class="wait-version" id="tvVersion">v2.0.0</div>
-    <div class="wait-actions">
-      <button id="btnLocalWait" class="btn ghost-tv">🎵 File Lokal</button>
-      <button id="btnAboutWait" class="btn ghost-tv">About</button>
-      <button id="btnExitWait" class="btn exit-btn">✕ Keluar</button>
-    </div>
-  </div>
-  <!-- v2.5.0 layar tunggu karaoke (HP terhubung, belum ada lagu) -->
-  <div id="idleScreen" class="idle-screen hidden">
-    <div class="idle-top"><span class="idle-chip"><img src="logo-kg.png" alt=""> KARAOKE GLNG TV</span><span id="idlePhone" class="idle-phone"><i></i> HP Terhubung</span></div>
-    <div class="idle-center">
-      <img class="idle-logo" src="logo-kg.png" alt="Karaoke GLNG">
-      <div class="idle-title">Pilih lagu dari HP</div>
-      <div class="idle-sub">Cari lagu favorit Anda di aplikasi Remote untuk mulai bernyanyi.</div>
-      <div class="idle-wave"><span>🎤</span><i></i></div>
-    </div>
-    <div class="idle-cards">
-      <div class="idle-card"><div class="idle-card-label">↺ LAGU TERAKHIR</div><div id="idleLast" class="idle-card-title">Belum ada lagu diputar</div><div class="idle-card-sub">Putar lagi dari HP</div></div>
-      <div class="idle-card"><div class="idle-card-label">☰ ANTREAN BERIKUTNYA</div><div id="idleNext" class="idle-card-title">Antrean kosong · Tambah lagu dari HP</div><div class="idle-card-sub">Lagu berikutnya tampil di sini</div></div>
-    </div>
-    <div class="idle-actions"><button id="btnLocalIdle" class="btn ghost-tv">🎵 File Lokal</button><button id="btnExitIdle" class="btn exit-btn">✕ Keluar</button></div>
-  </div>
-  <!-- Layar player -->
-  <div id="playerScreen" class="player-screen hidden">
-    <div id="playerWrap"><div id="player"></div></div>
-    <div id="tvOverlayTop" class="tv-overlay-top"><span class="tv-ov-brand"><img class="brand-logo tv" src="logo-kg.png" alt=""> KARAOKE <span class="brand-glng">GLNG</span></span><span id="tvOvQuality" class="chip">480p</span></div>
-    <div id="tvBuffering" class="tv-buffering hidden"><div class="spinner"></div><div>Memuat lagu…</div></div>
-    <div id="nowBar" class="now-bar">
-      <div class="now-text">
-        <div id="nowTitle" class="now-title"></div>
-        <div id="nextTitle" class="now-next"></div>
+  <section id="waitScreen" class="stage">
+    <header><div class="brand"><img src="logo-kg.png" alt="">Karaoke GLNG</div><span id="tvVersion"></span></header>
+    <div class="scene">
+      <div class="copy">
+        <small>Mulai karaoke</small>
+        <h1>Sambungkan <em>HP</em></h1>
+        <p>Pindai QR dengan Remote GLNG.<br>Gunakan Wi-Fi yang sama dengan TV.</p>
+        <div class="pairing"><span>Kode manual</span><strong id="pairCode"></strong><div id="waitIp"></div></div>
       </div>
-      <button id="btnLocalPlayer" class="btn small">🎵 Nada</button>
-      <button id="btnExitPlayer" class="btn small danger-outline">Keluar</button>
+      <div class="qr"><img id="qrImg" alt="QR untuk Remote GLNG"><div id="qrCountdown"></div></div>
     </div>
-  </div>
+    <footer>
+      <button id="phoneConnectedBanner" class="primary hidden">Kembali ke ruang</button>
+      <button id="btnLocalWait">File lokal</button><button id="btnAboutWait">Tentang</button><button id="btnExitWait">Keluar</button>
+    </footer>
+  </section>
+  <section id="idleScreen" class="stage hidden">
+    <header><div class="brand"><img src="logo-kg.png" alt="">Karaoke GLNG</div><span id="idlePhone"></span></header>
+    <div class="scene">
+      <div class="copy">
+        <small>Ruang karaoke</small><h1>Siapa yang<br><em>bernyanyi?</em></h1>
+        <p>Di HP, tambahkan lagu ke Pilihan.<br>Isi nama, lalu ketuk <b>Kirim &amp; Putar.</b></p>
+      </div>
+      <svg class="record" aria-hidden="true"><use xlink:href="#vinyl"/></svg>
+    </div>
+    <footer>
+      <div class="recent"><small>Terakhir diputar</small><div id="idleLast"></div><div id="idleNext"></div></div>
+      <button id="btnInvite">Tampilkan QR</button><button id="btnLocalIdle">File lokal</button><button id="btnExitIdle">Keluar</button>
+    </footer>
+  </section>
+  <section id="playerScreen" class="hidden">
+    <div id="playerWrap"><div id="player"></div></div>
+    <div id="videoFailure" class="hidden">
+      <small>Pemutaran tertunda</small><h2 id="failedTitle"></h2>
+      <p>YouTube tidak tersedia. Periksa internet TV atau pilih lagu berikutnya.</p>
+      <button class="primary" id="retryVideo">Coba lagi</button><button id="skipVideo">Berikutnya</button>
+    </div>
+    <div id="tvOverlayTop">
+      <div id="nowBar"><small id="nowSinger"></small><strong id="nowTitle"></strong><span id="nextTitle"></span></div>
+      <div class="video-tools"><span id="tvBuffering" class="hidden">Memuat…</span><span id="tvOvQuality"></span>
+        <button id="btnLocalPlayer">File lokal</button><button id="btnExitPlayer">Keluar</button>
+      </div>
+    </div>
+  </section>
 </div>
 
-<!-- ============ Transpose file lokal (bukan rilis) ============ -->
-<div id="localModal" class="about-modal hidden">
-  <div class="about-card local-trial">
-    <div class="local-trial-title">🎵 File Lokal — Transpose</div>
-    <p class="local-trial-sub">Ubah nada lagu/video file lokal per semitone, tempo tetap.
-      Audio: MP3, M4A, OGG, WAV, FLAC, AAC. Video: MP4, MKV, WEBM, 3GP.
-      Cuma buat file lokal — lagu YouTube tidak bisa di-transpose.</p>
-    <div class="local-trial-row">
-      <select id="localSongSel" class="local-song-sel"></select>
-    </div>
-    <div class="local-trial-row">
-      <button id="btnLocalPlay" class="btn primary">▶ Putar</button>
-      <button id="btnLocalStop" class="btn">■ Stop</button>
-      <button id="btnLocalDelete" class="btn danger">🗑 Hapus</button>
-      <button id="btnLocalShowVideo" class="btn hidden">📺 Tampilkan video</button>
-    </div>
-    <div class="local-trial-row">
-      <span class="local-label">Nada:</span>
-      <button id="btnLocalDown" class="btn ctrl">−</button>
-      <span id="localSemiVal" class="local-semi">0</span>
-      <button id="btnLocalUp" class="btn ctrl">+</button>
-      <button id="btnLocalReset" class="btn">Reset 0</button>
-    </div>
-    <!-- Progres unduhan (diperintah dari HP, dikerjakan TV): bar +
-         persen + MB, update live selama unduhan jalan. -->
-    <div id="localDownloadProgress" class="update-progress hidden">
-      <div class="update-progress-track"><div id="localDownloadProgressBar" class="update-progress-bar"></div></div>
-      <div id="localDownloadProgressText" class="update-progress-text"></div>
-    </div>
-    <div id="localDownloadStatus" class="local-status"></div>
-    <div id="localStatus" class="local-status"></div>
-    <button id="btnLocalClose" class="btn primary about-close">Tutup</button>
-  </div>
-</div>
-
-<!-- ============ MODE PHONE ============ -->
 <div id="phoneView" class="hidden">
-  <header class="phone-header">
-    <div class="phone-title"><img class="brand-logo" src="logo-kg.png" alt="Karaoke GLNG"> KARAOKE <span class="brand-glng">GLNG</span><div class="brand-sub">Remote karaoke di HP kamu</div></div>
-    <div class="conn-right">
-      <button id="btnTheme" class="btn small" title="Tema tampilan">🎨 Sistem</button>
-      <button id="btnDisconnect" class="btn small danger-outline">Putus</button>
-      <div id="connDot" class="conn-dot off" title="status koneksi"></div>
+  <main>
+    <header>
+      <div class="brand"><img src="logo-kg.png" alt="">GLNG</div>
+      <button id="btnTheme">Tema</button>
+      <button id="btnAboutPhone" title="Tentang" aria-label="Tentang GLNG">i</button>
+    </header>
+    <div class="connection"><i id="connDot"></i><span id="connMsg" role="status"></span>
+      <button id="btnDisconnect" class="plain">Putuskan</button></div>
+    <div id="btnRescan" class="row hidden">
+      <button id="btnReconnect">Coba lagi</button><button onclick="rescanQr()">QR atau kode baru</button>
     </div>
-  </header>
-  <main class="phone-scroll">
-  <div id="connMsg" class="conn-msg">Menghubungkan ke TV…</div>
-  <div id="btnRescan" class="hidden">
-    <button id="btnReconnect" class="btn">Sambungkan lagi</button>
-    <button class="btn" onclick="rescanQr()">QR atau kode baru</button>
-  </div>
-
-  <!-- Transpose file lokal (bukan rilis): putar lagu/video lokal
-       di TV, ubah nadanya dari HP. Daftar lagu datang dari TV
-       (folder pilihan + folder bawaan). Lagu YouTube tidak bisa
-       di-transpose. -->
-  <section class="np-card">
-    <div class="np-label">🎵 FILE LOKAL · UBAH NADA</div>
-    <div id="localNowTitleP" class="local-now-title">Belum ada lagu lokal yang diputar</div>
-    <div class="local-trial-row">
-      <span class="local-label">Nada:</span>
-      <button id="btnLocalDownP" class="btn ctrl">−</button>
-      <span id="localSemiValP" class="local-semi">0</span>
-      <button id="btnLocalUpP" class="btn ctrl">+</button>
-      <button id="btnLocalResetP" class="btn">Reset 0</button>
-    </div>
-    <div id="localFolderInfoP" class="local-status"></div>
-    <div id="localStatusP" class="local-status"></div>
-  </section>
-
-  <!-- v1.4.1: dua tab kiri-kanan. Kiri = Cari (pencarian + sedang
-       diputar), kanan = Playlist (antrean tersimpan di HP). -->
-
-  <div id="tabCari">
-  <section class="search-box">
-    <input id="searchInput" type="search" placeholder="🔍  Cari lagu karaoke…" enterkeyhint="search">
-    <button id="searchBtn" class="btn primary">Cari</button>
-  </section>
-  <div id="searchHistory" class="search-history"></div>
-  <div id="searchStatus" class="search-status"></div>
-  <div id="results" class="results"></div>
-
-  <section id="npCard" class="np-card hidden">
-    <div class="np-label">▶ SEDANG DIPUTAR</div>
-    <div id="npTitle" class="np-title">—</div>
-    <div id="npProgress" class="np-progress"><div id="npBar" class="np-bar"></div></div>
-    <div id="npTime" class="np-time">0:00 / 0:00</div>
-    <div class="np-hint">ketuk bilah di atas untuk loncat ke bagian lagu</div>
-    <div class="np-controls">
-      <button id="btnPrev" class="btn ctrl" title="Sebelumnya">⏮</button>
-      <button id="btnPlayPause" class="btn ctrl big" title="Putar/Jeda">⏸</button>
-      <button id="btnNext" class="btn ctrl" title="Berikutnya">⏭</button>
-      <button id="btnReplay" class="btn ctrl" title="Putar ulang">↺</button>
-      <button id="btnFavNow" class="btn ctrl" title="Favorit">☆</button>
-    </div>
-    <div class="vol-row">
-      <span class="quality-label">⚡ Kualitas anti-lag</span>
-      <select id="qualitySelect" title="Kualitas video di TV">
-        <option value="adaptive" selected>Adaptif 1080p → 720p → 480p</option>
-        <option value="medium">Hemat 360p</option>
-        <option value="large">Seimbang 480p</option>
-        <option value="hd720">Jernih 720p</option>
-        <option value="hd1080">Full HD 1080p</option>
-        <option value="default">Auto YouTube</option>
-      </select> <span id="qualityActive" class="quality-active"></span>
-    </div>
-    <div class="vol-row">
-      <span>🔈</span>
-      <input id="volSlider" type="range" min="0" max="100" value="80">
-      <span>🔊</span>
-      <span id="volVal">80</span>
-    </div>
-  </section>
-  </div>
-
-  <div id="tabPlaylist" class="hidden">
-  <div id="playlistStatus" class="playlist-status"></div>
-  <section class="queue-sec">
-    <div class="queue-head">
-      <span>Antrean TV</span>
-      <button id="btnClearQueue" class="btn small danger">Kosongkan antrean TV</button>
-    </div>
-    <div id="liveQueueList" class="queue-list"></div>
-  </section>
-  <section class="queue-sec">
-    <div class="queue-head"><span>Pilihan belum dikirim (<span id="queueCount">0</span>)</span></div>
-    <button id="btnPlayPlaylist" class="btn primary playlist-play">▶ Kirim &amp; Putar ke antrean TV</button>
-    <div id="queueList" class="queue-list"></div>
-  </section>
-  <button id="btnDeleteSaved" class="btn ghost small danger-outline">Kosongkan Pilihan</button>
-  </div>
-
-  <div id="tabDownload" class="hidden">
-  <!-- Unduhan MP4 ke TV: daftar dibaca dari folder download TV
-       (bukan dari memori HP), jadi tetap ada walau HP sempat putus.
-       Ketuk file untuk memutar lokal di TV (transpose tetap jalan). -->
-  <div id="downloadStatus" class="playlist-status"></div>
-  <div id="downloadProgress" class="update-progress hidden">
-    <div class="update-progress-track"><div id="downloadProgressBar" class="update-progress-bar"></div></div>
-    <div id="downloadProgressText" class="update-progress-text"></div>
-  </div>
-  <section class="queue-sec">
-    <div class="queue-head"><span>Download (<span id="downloadCount">0</span>)</span></div>
-    <div id="downloadList" class="queue-list"></div>
-  </section>
-  <div class="playlist-status">File tersimpan di TV. Ketuk ⬇ di hasil pencarian buat mengunduh video ke TV. Ketuk 🗑 di file buat menghapusnya.</div>
-  </div>
-
-  <div id="tabFavorit" class="hidden">
-  <div id="favoriteStatus" role="status"></div>
-  <div class="playlist-status">Favorit dan riwayat tersimpan lokal di HP ini saja, tanpa akun.</div>
-  <section class="queue-sec">
-    <div class="queue-head"><span>⭐ Favorit (<span id="favCount">0</span>)</span></div>
-    <div id="favList" class="queue-list"></div>
-  </section>
-  <section class="queue-sec">
-    <div class="queue-head"><span>🕘 Riwayat (<span id="histCount">0</span>)</span><button id="btnClearHistory" class="btn small danger">Bersihkan</button></div>
-    <div id="histList" class="queue-list"></div>
-  </section>
-  </div>
-
-  <footer class="phone-footer">
-    <button id="btnAboutPhone" class="btn ghost small">About</button>
-    <button id="btnExitPhone" class="btn ghost small danger-outline">Keluar</button>
-    <span class="phone-version" id="phoneVersion">v2.0.0</span>
-  </footer>
+    <section id="tabCari">
+      <h1>Cari lagu</h1>
+      <div class="search"><input type="search" id="searchInput" enterkeyhint="search" placeholder="Judul lagu atau penyanyi" aria-label="Judul lagu atau penyanyi">
+        <button id="searchBtn" class="primary" aria-label="Cari"><svg><use xlink:href="#search"/></svg></button></div>
+      <div id="searchHistory"></div>
+      <div id="searchStatus" class="status" role="status"></div>
+      <article id="npCard" class="hidden panel">
+        <div class="row"><small id="playbackLabel"></small><span id="npTime"></span></div>
+        <h2 id="npTitle"></h2>
+        <button id="npProgress" aria-label="Posisi lagu"><span class="track"><i id="npBar"></i></span></button>
+        <div class="transport row">
+          <button id="btnReplay" aria-label="Ulang dari awal"><svg><use xlink:href="#replay"/></svg></button>
+          <button id="btnPrev" aria-label="Sebelumnya"><svg><use xlink:href="#prev"/></svg></button>
+          <button id="btnPlayPause" class="primary" aria-label="Putar atau jeda"></button>
+          <button id="btnNext" aria-label="Selanjutnya"><svg style="transform:rotate(180deg)"><use xlink:href="#prev"/></svg></button>
+          <button id="btnFavNow" aria-label="Favorit">☆</button>
+        </div>
+        <label class="row">Volume<input id="volSlider" type="range" min="0" max="100" value="100"><span id="volVal"></span></label>
+        <div class="row quality"><label for="qualitySelect">Kualitas</label><span id="qualityActive"></span></div>
+        <select id="qualitySelect">
+          <option value="adaptive">Adaptif 1080p → 720p → 480p</option><option value="hd1080">1080p</option>
+          <option value="hd720">720p</option><option value="large">480p</option><option value="medium">360p</option><option value="default">Auto YouTube</option>
+        </select>
+      </article>
+      <div id="results"></div>
+      <div id="searchArt">
+        <svg class="record" aria-hidden="true"><use xlink:href="#vinyl"/></svg>
+        <h2>Lagu pertamamu?</h2>
+        <p>Ketuk judul atau + untuk menyimpan lagu di Pilihan. Kirim ke TV saat kamu siap.</p>
+      </div>
+    </section>
+    <section id="tabPlaylist" class="hidden">
+      <h1>Pilihan <em id="queueCount"></em></h1>
+      <div id="queueList"></div>
+      <label for="singer">Nama penyanyi <span>(opsional)</span></label>
+      <input id="singer" maxlength="30" placeholder="Nama untuk semua lagu pilihan" autocomplete="off">
+      <div class="row actions"><button id="btnPlayPlaylist" class="primary">Kirim &amp; Putar</button><button id="btnDeleteSaved" class="plain danger">Hapus</button></div>
+      <div id="playlistStatus" class="status" role="status"></div>
+      <div class="row section-head"><h2>Antrean TV <em id="liveCount"></em></h2><button id="btnClearQueue" class="plain danger">Kosongkan</button></div>
+      <div id="queueLabel"></div><div id="queueNow"></div><div id="liveQueueList"></div>
+    </section>
+    <section id="tabDownload" class="hidden">
+      <h1>Unduhan <em id="downloadCount"></em></h1>
+      <div id="downloadStatus" class="status"></div>
+      <div id="downloadProgress" class="hidden"><div class="track"><i id="downloadProgressBar"></i></div><p id="downloadProgressText"></p></div>
+      <div id="downloadList"></div>
+      <article class="panel">
+        <small>Nada file lokal</small><h2 id="localNowTitleP"></h2>
+        <div class="row pitch"><button id="btnLocalDownP" aria-label="Turunkan nada">−</button><b id="localSemiValP">0</b><button id="btnLocalUpP" aria-label="Naikkan nada">+</button><button id="btnLocalResetP">Atur ulang</button></div>
+        <p id="localStatusP"></p><div id="localFolderInfoP"></div>
+      </article>
+    </section>
+    <section id="tabFavorit" class="hidden">
+      <h1>Favorit <em id="favCount"></em></h1>
+      <div id="favoriteStatus" role="status" class="status"></div><div id="favList"></div>
+      <div class="row section-head"><h2>Riwayat <em id="histCount"></em></h2><button id="btnClearHistory" class="plain danger">Hapus</button></div>
+      <div id="histList"></div>
+    </section>
   </main>
-  <nav class="phone-tabs">
-    <button id="tabBtnCari" class="tab-btn active">🔍 Cari</button>
-    <button id="tabBtnPlaylist" class="tab-btn">🎵 Antrean (<span id="tabPlaylistCount">0</span>)</button>
-    <button id="tabBtnDownload" class="tab-btn">⬇ Download (<span id="tabDownloadCount">0</span>)</button>
-    <button id="tabBtnFavorit" class="tab-btn">⭐ Favorit (<span id="tabFavoritCount">0</span>)</button>
+  <nav aria-label="Menu utama">
+    <button id="tabBtnCari" class="active"><svg><use xlink:href="#search"/></svg>Cari</button>
+    <button id="tabBtnPlaylist"><svg><use xlink:href="#list"/></svg>Pilihan<span id="tabPlaylistCount"></span></button>
+    <button id="tabBtnFavorit"><svg><use xlink:href="#star"/></svg>Favorit<span id="tabFavoritCount"></span></button>
+    <button id="tabBtnDownload"><svg><use xlink:href="#file"/></svg>Unduhan<span id="tabDownloadCount"></span></button>
   </nav>
 </div>
 
-<!-- ============ ABOUT (dipakai TV + HP) ============ -->
-<div id="aboutModal" class="about-modal hidden">
-  <div class="about-card">
-    <div id="aboutTitle" class="about-title">🎤 KARAOKE <span class="brand-glng">GLNG</span></div>
-    <div id="aboutVersion" class="about-version">Versi 1.1.0</div>
-    <p class="about-desc">Karaoke GLNG di TV, dikontrol dari HP. Lisensi MIT, atribusi di LICENSE. Pakai hanya di WiFi rumah tepercaya; jangan port-forward 8080/8081. Anti-lag: pilih kualitas Hemat/Seimbang di Remote, TV dekat router atau pakai 5GHz, dan DNS router 1.1.1.1 / 1.0.0.1 bila DNS bawaan lemot. Cari lagu tanpa mengganggu layar yang sedang karaoke, dan susun playlist untuk putaran berikutnya.</p>
-    <ul class="about-list">
-      <li>Cari lagu dari HP tanpa ganggu layar</li>
-      <li>Susun playlist untuk putaran berikutnya</li>
-      <li>Pasang &amp; konek mudah — scan QR sekali</li>
-      <li>Ringan di perangkat</li>
-      <li>Support Android 7 ke atas, HP lawas pun bisa</li>
-      <li>Tanpa API · Tanpa login · Gratis</li>
-    </ul>
-    <button id="btnAboutClose" class="btn primary about-close">Tutup</button>
-    <button id="btnCheckUpdate" class="btn ghost about-close">Cek update</button>
-    <div id="updateCheckStatus" class="update-status"></div>
-  </div>
+<div id="localModal" class="modal hidden" role="dialog" aria-modal="true" aria-label="File lokal">
+  <article><small>Perpustakaan TV</small><h2>File lokal</h2>
+    <select id="localSongSel" aria-label="File lokal"></select>
+    <div class="row"><button id="btnLocalPlay" class="primary">Putar</button><button id="btnLocalStop">Berhenti</button><button id="btnLocalDelete" class="danger">Hapus</button><button id="btnLocalShowVideo" class="hidden">Tampilkan video</button></div>
+    <div class="row pitch">Nada<button id="btnLocalDown">−</button><b id="localSemiVal">0</b><button id="btnLocalUp">+</button><button id="btnLocalReset">Atur ulang</button></div>
+    <div id="localDownloadProgress" class="hidden"><div class="track"><i id="localDownloadProgressBar"></i></div><div id="localDownloadProgressText"></div></div>
+    <div id="localDownloadStatus"></div><p id="localStatus"></p>
+    <button id="btnLocalClose">Tutup</button>
+  </article>
 </div>
-
-<!-- ============ UPDATE (dipakai TV + HP) ============ -->
-<div id="updateModal" class="about-modal hidden">
-  <div class="about-card">
-    <div id="updateTitle" class="about-title">Update tersedia</div>
-    <div id="updateVersion" class="about-version"></div>
-    <p id="updateNotes" class="about-desc"></p>
-    <div id="updateStatus" class="update-status"></div>
-    <div id="updateProgress" class="update-progress hidden">
-      <div class="update-progress-track"><div id="updateProgressBar" class="update-progress-bar"></div></div>
-      <div id="updateProgressText" class="update-progress-text"></div>
-    </div>
-    <button id="btnUpdateNow" class="btn primary about-close">Update sekarang</button>
-    <button id="btnUpdateLater" class="btn ghost about-close">Nanti</button>
-  </div>
+<div id="onboardModal" class="modal hidden" role="dialog" aria-label="Panduan">
+  <article><div id="onboardDots"></div><p id="onboardBody"></p><button id="btnOnboardNext" class="primary"></button><button id="btnOnboardSkip">Lewati</button></article>
 </div>
-
-<!-- ============ TEMA (mode HP saja, v1.3.8) ============ -->
-<div id="themeModal" class="about-modal hidden">
-  <div class="about-card">
-    <div class="about-title">🎨 Pengaturan tampilan</div>
-    <p class="about-desc">Pilih tampilan Remote. "Sistem" ikut pengaturan HP.</p>
-    <button class="btn theme-opt about-close" data-theme-opt="system">🖥️ Sistem<span class="theme-check"></span></button>
-    <button class="btn theme-opt about-close" data-theme-opt="dark">🌙 Gelap<span class="theme-check"></span></button>
-    <button class="btn theme-opt about-close" data-theme-opt="light">☀️ Terang<span class="theme-check"></span></button>
-    <button class="btn theme-opt about-close" data-theme-opt="amoled">⬛ AMOLED<span class="theme-check"></span></button>
-    <button class="btn theme-opt about-close" data-theme-opt="contrast">◐ Kontras tinggi<span class="theme-check"></span></button>
-    <button id="btnThemeClose" class="btn ghost about-close">Tutup</button>
-  </div>
+<div id="aboutModal" class="modal hidden" role="dialog" aria-labelledby="aboutTitle" aria-modal="true">
+  <article><img src="logo-kg.png" alt=""><h2 id="aboutTitle"></h2>
+    <small id="aboutVersion"></small>
+    <p>Gunakan Wi-Fi rumah yang tepercaya. Jangan buka port TV ke internet.</p>
+    <p>Musik dari Invidious dan YouTube. Aplikasi berlisensi MIT. Atribusi tersedia di LICENSE.</p>
+    <button id="btnCheckUpdate">Periksa pembaruan</button>
+    <button class="primary" id="btnAboutClose">Tutup</button>
+    <button id="btnExitPhone" class="plain">Keluar dari Remote</button><div id="updateCheckStatus" role="status"></div>
+  </article>
 </div>
-
-<script src="app.js?v=2.5.0"></script>
+<div id="updateModal" class="modal hidden" role="dialog" aria-labelledby="updateTitle" aria-modal="true">
+  <article><small>Pembaruan</small><h2 id="updateTitle">Versi baru tersedia</h2>
+    <div id="updateVersion"></div><p id="updateNotes"></p><div id="updateStatus" role="status"></div>
+    <div id="updateProgress" class="hidden"><div class="track"><i id="updateProgressBar"></i></div><p id="updateProgressText"></p></div>
+    <button id="btnUpdateNow" class="primary">Perbarui</button><button id="btnUpdateLater">Nanti</button>
+  </article>
+</div>
+<div id="themeModal" class="modal hidden" role="dialog" aria-labelledby="themeTitle" aria-modal="true">
+  <article><small>Remote GLNG</small><h2 id="themeTitle">Tema tampilan</h2>
+    <button class="theme-opt" data-theme-opt="system">Sistem · ikuti HP<span class="theme-check"></span></button>
+    <button class="theme-opt" data-theme-opt="dark">Navy<span class="theme-check"></span></button>
+    <button class="theme-opt" data-theme-opt="light">Terang<span class="theme-check"></span></button>
+    <button class="theme-opt" data-theme-opt="amoled">AMOLED<span class="theme-check"></span></button>
+    <button class="theme-opt" data-theme-opt="contrast">Kontras tinggi<span class="theme-check"></span></button>
+    <button id="btnThemeClose" class="primary">Tutup</button>
+  </article>
+</div>
+<div id="confirmModal" class="modal hidden" role="alertdialog" aria-labelledby="confirmTitle" aria-modal="true">
+  <article><h2 id="confirmTitle"></h2><p id="confirmDetail"></p><button id="btnConfirm" class="danger">Hapus</button><button class="primary" id="btnCancel">Batal</button></article>
+</div>
+<script src="app.js?v=260"></script>
 </body>
 </html>

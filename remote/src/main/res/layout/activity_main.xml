@@ -1,230 +1,49 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/root_view"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@drawable/bg_glng">
-
-    <WebView
-        android:id="@+id/webview"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:visibility="gone" />
-
-    <ScrollView
-        android:id="@+id/scan_view"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:fillViewport="true">
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_horizontal"
-            android:orientation="vertical"
-            android:paddingLeft="20dp"
-            android:paddingRight="20dp"
-            android:paddingTop="18dp"
-            android:paddingBottom="36dp">
-
-            <ImageView
-                android:id="@+id/logo_img"
-                android:layout_width="300dp"
-                android:layout_height="168dp"
-                android:contentDescription="Mic Karaoke GLNG"
-                android:scaleType="fitCenter"
-                android:src="@drawable/hero_mic" />
-
-            <TextView
-                android:id="@+id/title_text"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:gravity="center"
-                android:text="KARAOKE GLNG"
-                android:textColor="#FFFFFF"
-                android:textSize="40sp"
-                android:textStyle="bold|italic" />
-
-            <TextView
-                android:id="@+id/subtitle_text"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:gravity="center"
-                android:text="🎛  Remote karaoke di HP kamu"
-                android:textColor="#C7D8F5"
-                android:textSize="17sp"
-                android:textStyle="italic" />
-
-            <LinearLayout
-                android:id="@+id/card_view"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="22dp"
-                android:elevation="10dp"
-                android:orientation="vertical"
-                android:paddingLeft="22dp"
-                android:paddingRight="22dp"
-                android:paddingTop="24dp"
-                android:paddingBottom="24dp">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <ImageView
-                        android:layout_width="96dp"
-                        android:layout_height="72dp"
-                        android:contentDescription="TV"
-                        android:scaleType="fitCenter"
-                        android:src="@drawable/ic_tv" />
-
-                    <View
-                        android:layout_width="1dp"
-                        android:layout_height="76dp"
-                        android:layout_marginLeft="16dp"
-                        android:layout_marginRight="16dp"
-                        android:background="#33549B" />
-
-                    <TextView
-                        android:id="@+id/scan_text"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:lineSpacingMultiplier="1.18"
-                        android:text="Pilih cara sambung ke TV: scan QR-nya, atau masukkan kode 6 digit yang tampil di layar TV."
-                        android:textColor="#EAF2FF"
-                        android:textSize="16sp" />
-                </LinearLayout>
-
-                <Button
-                    android:id="@+id/scan_btn"
-                    android:layout_width="match_parent"
-                    android:layout_height="64dp"
-                    android:layout_marginTop="22dp"
-                    android:drawableLeft="@drawable/ic_qr"
-                    android:drawablePadding="14dp"
-                    android:gravity="center"
-                    android:text="|   Scan QR TV        ›"
-                    android:textAllCaps="false"
-                    android:textColor="#FFFFFF"
-                    android:textSize="20sp"
-                    android:textStyle="bold" />
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="22dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <View
-                        android:layout_width="0dp"
-                        android:layout_height="1dp"
-                        android:layout_weight="1"
-                        android:background="#33549B" />
-
-                    <TextView
-                        android:id="@+id/manual_label"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginLeft="14dp"
-                        android:layout_marginRight="14dp"
-                        android:text="atau masukkan kode manual"
-                        android:textColor="#A9BEE3"
-                        android:textSize="14sp" />
-
-                    <View
-                        android:layout_width="0dp"
-                        android:layout_height="1dp"
-                        android:layout_weight="1"
-                        android:background="#33549B" />
-                </LinearLayout>
-
-                <EditText
-                    android:id="@+id/manual_ip"
-                    android:layout_width="match_parent"
-                    android:layout_height="58dp"
-                    android:layout_marginTop="18dp"
-                    android:drawableLeft="@drawable/ic_monitor"
-                    android:drawablePadding="14dp"
-                    android:hint="|   IP TV, contoh 192.168.1.5"
-                    android:inputType="textUri"
-                    android:paddingLeft="20dp"
-                    android:paddingRight="20dp"
-                    android:textColor="#EAF2FF"
-                    android:textColorHint="#8FA8CF"
-                    android:textSize="16sp" />
-
-                <EditText
-                    android:id="@+id/manual_code"
-                    android:layout_width="match_parent"
-                    android:layout_height="58dp"
-                    android:layout_marginTop="12dp"
-                    android:drawableLeft="@drawable/ic_dots"
-                    android:drawablePadding="14dp"
-                    android:hint="|   Kode 6 digit di TV"
-                    android:inputType="number"
-                    android:maxLength="6"
-                    android:paddingLeft="20dp"
-                    android:paddingRight="20dp"
-                    android:textColor="#EAF2FF"
-                    android:textColorHint="#8FA8CF"
-                    android:textSize="16sp" />
-
-                <Button
-                    android:id="@+id/manual_btn"
-                    android:layout_width="match_parent"
-                    android:layout_height="64dp"
-                    android:layout_marginTop="18dp"
-                    android:drawableLeft="@drawable/ic_link"
-                    android:drawablePadding="14dp"
-                    android:gravity="center"
-                    android:text="|   Sambungkan        ›"
-                    android:textAllCaps="false"
-                    android:textColor="#FFFFFF"
-                    android:textSize="20sp"
-                    android:textStyle="bold" />
+    android:layout_width="match_parent" android:layout_height="match_parent">
+    <WebView android:id="@+id/webview" android:visibility="gone"
+        android:layout_width="match_parent" android:layout_height="match_parent"/>
+    <ScrollView android:id="@+id/scan_view" android:fillViewport="true"
+        android:layout_width="match_parent" android:layout_height="match_parent">
+        <LinearLayout android:orientation="vertical" android:padding="22dp"
+            android:focusableInTouchMode="true"
+            android:layout_width="match_parent" android:layout_height="wrap_content">
+            <LinearLayout android:gravity="center_vertical"
+                android:layout_width="match_parent" android:layout_height="wrap_content">
+                <ImageView android:id="@+id/logo_img" android:src="@drawable/hero_mic"
+                    android:layout_width="42dp" android:layout_height="42dp"/>
+                <TextView android:id="@+id/brand" android:text="GLNG" android:textSize="22sp"
+                    android:layout_marginStart="6dp" android:layout_weight="1"
+                    android:layout_width="0dp" android:layout_height="wrap_content"/>
+                <Button android:id="@+id/theme_btn" style="@style/StageButton"
+                    android:textSize="13sp" android:layout_width="wrap_content"/>
             </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="20dp"
-                android:orientation="horizontal">
-
-                <Button
-                    android:id="@+id/theme_btn"
-                    android:layout_width="0dp"
-                    android:layout_height="56dp"
-                    android:layout_weight="1"
-                    android:drawableLeft="@drawable/ic_gear"
-                    android:drawablePadding="10dp"
-                    android:gravity="center"
-                    android:minWidth="0dp"
-                    android:text="Tema: Sistem  ⌄"
-                    android:textAllCaps="false"
-                    android:textColor="#EAF2FF"
-                    android:textSize="15sp" />
-
-                <Button
-                    android:id="@+id/battery_btn"
-                    android:layout_width="0dp"
-                    android:layout_height="56dp"
-                    android:layout_marginLeft="14dp"
-                    android:layout_weight="1"
-                    android:drawableLeft="@drawable/ic_shield"
-                    android:drawablePadding="10dp"
-                    android:gravity="center"
-                    android:minWidth="0dp"
-                    android:text="Jaga tetap hidup"
-                    android:textAllCaps="false"
-                    android:textColor="#EAF2FF"
-                    android:textSize="15sp" />
-            </LinearLayout>
+            <Space android:layout_width="1dp" android:layout_height="24dp" android:layout_weight="1"/>
+            <TextView android:id="@+id/kicker" android:text="REMOTE KARAOKE"
+                android:textSize="12sp" android:letterSpacing="0.16" android:textStyle="bold"
+                android:layout_width="match_parent" android:layout_height="wrap_content"/>
+            <TextView android:id="@+id/heading" android:text="Sambungkan TV"
+                android:layout_marginTop="4dp" android:textSize="30sp"
+                android:layout_width="match_parent" android:layout_height="wrap_content"/>
+            <TextView android:id="@+id/scan_text" android:textSize="15sp"
+                android:text="Pastikan HP dan TV memakai Wi-Fi yang sama. Buka Karaoke GLNG di TV."
+                android:layout_marginTop="8dp" android:lineSpacingExtra="3dp"
+                android:layout_width="match_parent" android:layout_height="wrap_content"/>
+            <Button android:id="@+id/scan_btn" style="@style/StageButton" android:text="Pindai QR di TV"
+                android:drawableStart="@drawable/ic_qr" android:layout_marginTop="20dp"
+                android:layout_height="56dp" android:paddingEnd="40dp"/>
+            <TextView android:id="@+id/manual_label" android:text="Atau masukkan kode"
+                android:textSize="16sp" android:layout_marginTop="24dp" android:layout_marginBottom="10dp"
+                android:layout_width="match_parent" android:layout_height="wrap_content"/>
+            <EditText android:id="@+id/manual_ip" style="@style/StageField" android:hint="IP TV, misal 192.168.1.5"
+                android:inputType="textNoSuggestions" android:digits="0123456789.:" android:imeOptions="actionNext"/>
+            <EditText android:id="@+id/manual_code" style="@style/StageField" android:layout_marginTop="10dp"
+                android:hint="Kode 6 digit" android:maxLength="6" android:inputType="number" android:imeOptions="actionDone"/>
+            <Button android:id="@+id/manual_btn" style="@style/StageButton"
+                android:text="Sambungkan" android:layout_marginTop="12dp"/>
+            <Space android:layout_width="1dp" android:layout_height="10dp" android:layout_weight="1"/>
+            <Button android:id="@+id/battery_btn" style="@style/StageButton"
+                android:text="Pengaturan baterai" android:textSize="14sp"/>
         </LinearLayout>
     </ScrollView>
-
 </FrameLayout>

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.khalief.karaoke.remote"
-    android:versionCode="251"
-    android:versionName="2.5.1">
+    android:versionCode="260"
+    android:versionName="2.6.0">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
 
@@ -14,7 +14,7 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <!-- v1.4.9: remote tidak mati sendiri saat diminimize / layar mati.
          FOREGROUND_SERVICE + DATA_SYNC untuk KeepAliveService (jaga
-         koneksi WebSocket + mic tetap hidup); WAKE_LOCK supaya CPU
+         koneksi WebSocket tetap hidup); WAKE_LOCK supaya CPU
          tidak dibekukan Doze saat layar mati; REQUEST_IGNORE_BATTERY_
          OPTIMIZATIONS untuk dialog "baterai tanpa batas". -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -49,7 +49,7 @@
         <!-- v1.4.9: penjaga koneksi. Jalan selama remote tersambung ke
              TV, berhenti saat user keluar / kembali ke layar scan.
              Tipe dataSync: yang dijaga adalah koneksi data (WebSocket
-             mic + sesi WebView) ke TV. -->
+             sesi WebView) ke TV. -->
         <service
             android:name=".KeepAliveService"
             android:exported="false"

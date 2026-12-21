@@ -4,9 +4,9 @@
         <item name="android:windowBackground">@color/glng_navy</item>
     </style>
     <style name="Theme.Karaoke.Dialog" parent="@android:style/Theme.Material.Dialog.Alert">
-        <item name="android:windowBackground">#0E1729</item>
+        <item name="android:windowBackground">#13233D</item>
         <item name="android:textColorPrimary">#EAF2FF</item>
         <item name="android:textColorSecondary">#A9BDE0</item>
-        <item name="android:colorAccent">#38BDF8</item>
+        <item name="android:colorAccent">#5CEBC7</item>
     </style>
 </resources>

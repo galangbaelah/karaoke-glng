@@ -69,53 +69,65 @@ public class ScannerActivity extends Activity {
         super.onCreate(savedInstanceState);
 
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(0xFF070D19);
+        root.setBackgroundColor(0xFF081327);
 
         textureView = new TextureView(this);
         root.addView(textureView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
+        float density = getResources().getDisplayMetrics().density;
+        root.addView(new View(this) {
+            final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            @Override protected void onDraw(android.graphics.Canvas canvas) {
+                float cx = getWidth() * .5f, cy = getHeight() * .5f;
+                float half = Math.min(cx * .74f, cy * .49f);
+                paint.setColor(0xC4081327);
+                canvas.drawRect(0, 0, getWidth(), cy - half, paint);
+                canvas.drawRect(0, cy + half, getWidth(), getHeight(), paint);
+                canvas.drawRect(0, cy - half, cx - half, cy + half, paint);
+                canvas.drawRect(cx + half, cy - half, getWidth(), cy + half, paint);
+                paint.setColor(0xFF5CEBC7);
+                paint.setStrokeWidth(4 * density);
+                paint.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+                canvas.translate(cx, cy);
+                for (int i = 0; i < 4; i++) {
+                    canvas.drawLine(-half, -half, -half * .73f, -half, paint);
+                    canvas.drawLine(-half, -half, -half, -half * .73f, paint);
+                    canvas.rotate(90);
+                }
+            }
+        }, new FrameLayout.LayoutParams(-1, -1));
         hintText = new TextView(this);
-        hintText.setText("\uD83C\uDFA4 KARAOKE GLNG\nArahkan kamera ke QR di TV");
+        hintText.setText("Pindai QR di TV");
         hintText.setTextColor(0xFFFFFFFF);
-        hintText.setTextSize(18);
+        hintText.setTextSize(24);
+        hintText.setTypeface(android.graphics.Typeface.createFromAsset(getAssets(), "manrope.ttf"));
         hintText.setGravity(Gravity.CENTER);
-        GradientDrawable hintBg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xE60E1729, 0xE6142038});
-        hintBg.setCornerRadius(48); hintBg.setStroke(2, 0xFF60A5FA);
-        hintText.setBackground(hintBg);
-        hintText.setPadding(16, 24, 16, 24);
-        FrameLayout.LayoutParams hintLp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hintLp.gravity = Gravity.TOP; hintLp.topMargin = 56; hintLp.leftMargin = 40; hintLp.rightMargin = 40;
-        root.addView(hintText, hintLp);
+        FrameLayout.LayoutParams top = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
+        top.topMargin = (int) (density * 40);
+        root.addView(hintText, top);
 
-        View scanFrame = new View(this);
-        GradientDrawable frameBg = new GradientDrawable();
-        frameBg.setColor(0x00000000); frameBg.setCornerRadius(72);
-        frameBg.setStroke(6, 0xFF60A5FA);
-        scanFrame.setBackground(frameBg);
-        FrameLayout.LayoutParams frameLp = new FrameLayout.LayoutParams(720, 720);
-        frameLp.gravity = Gravity.CENTER;
-        root.addView(scanFrame, frameLp);
+        TextView tip = new TextView(this);
+        tip.setText("Posisikan kode di dalam bingkai");
+        tip.setTextSize(15);
+        tip.setGravity(Gravity.CENTER);
+        tip.setTextColor(0xFFF4F8FF);
+        FrameLayout.LayoutParams lower = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
+        lower.bottomMargin = (int) (density * 96);
+        root.addView(tip, lower);
 
         Button cancelBtn = new Button(this);
-        cancelBtn.setText("\u2715  Batal");
-        cancelBtn.setTextColor(0xFFFFFFFF); cancelBtn.setTextSize(17);
-        cancelBtn.setPadding(72, 28, 72, 28);
-        GradientDrawable btnBg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xFF60A5FA, 0xFF2563EB, 0xFF9333EA});
-        btnBg.setCornerRadius(999); cancelBtn.setBackground(btnBg);
-        cancelBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                setResult(RESULT_CANCELED);
-                finish();
-            }
-        });
-        FrameLayout.LayoutParams btnLp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        btnLp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-        btnLp.bottomMargin = 48;
-        root.addView(cancelBtn, btnLp);
+        cancelBtn.setText("Kembali ke kode manual");
+        cancelBtn.setAllCaps(false);
+        cancelBtn.setTextColor(0xFF081327);
+        GradientDrawable fill = new GradientDrawable();
+        fill.setColor(0xFF5CEBC7);
+        fill.setCornerRadius(density * 14);
+        cancelBtn.setBackground(fill);
+        cancelBtn.setOnClickListener(v -> finish());
+        FrameLayout.LayoutParams btn = new FrameLayout.LayoutParams(-1, (int) (density * 50), Gravity.BOTTOM);
+        btn.bottomMargin = btn.leftMargin = btn.rightMargin = (int) (density * 24);
+        root.addView(cancelBtn, btn);
 
         setContentView(root);
 
