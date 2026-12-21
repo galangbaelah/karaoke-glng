@@ -135,10 +135,9 @@ function bootPhone(storage, Android, port = '8080') {
 const S = (q) => q.map((id) => ({ videoId: id, title: 'Lagu ' + id, thumb: '' }));
 
 async function main() {
-  // v2.4.0: satu sumber kebenaran. TV terhubung -> + masuk Antrean
-  // TV saja (Pilihan tidak dobel). Pilihan hanya penampung offline;
-  // "Kirim & Putar" memindahkannya ke TV lalu Pilihan kosong.
-  console.log('== skenario 1: + saat terhubung masuk antrean TV, Pilihan kosong ==');
+  // v2.4.1: + selalu masuk Pilihan dulu; Kirim & Putar baru
+  // memindahkannya ke Antrean TV lalu Pilihan kosong.
+  console.log('== skenario 1: + saat terhubung masuk Pilihan dulu ==');
   const storage = makeStorage();
   const p = bootPhone(storage);
   await sleep(50);
@@ -150,20 +149,23 @@ async function main() {
   check('hasil cari tampil 4 baris', p.el('results').children.length === 4, p.el('results').children.length);
   for (let i = 0; i < 3; i++) addBtns[i].onclick({ stopPropagation() {} });
   addBtns[0].onclick({ stopPropagation() {} });
-  check('Pilihan tidak dobel (kosong)', (p.saved() || []).length === 0, p.saved());
-  check('tab Pilihan tampil 0 baris', p.rows().length === 0, p.rows().length);
-  check('counter Pilihan = 0', String(p.el('queueCount').textContent) === '0', p.el('queueCount').textContent);
-  check('queue_add terkirim 3x', p.ws().sent.filter((m) => m.type === 'queue_add').length === 3, p.ws().sent.map((m) => m.type));
+  check('Pilihan 3 lagu dedupe', JSON.stringify(p.saved().map(x=>x.videoId)) === '["AAA","BBB","CCC"]', p.saved());
+  check('tab Pilihan tampil 3 baris', p.rows().length === 3, p.rows().length);
+  check('counter Pilihan = 3', String(p.el('queueCount').textContent) === '3', p.el('queueCount').textContent);
+  check('angka tab Antrean = 3', String(p.el('tabPlaylistCount').textContent) === '3', p.el('tabPlaylistCount').textContent);
+  check('queue_add tidak terkirim', p.ws().sent.filter((m) => m.type === 'queue_add').length === 0, p.ws().sent.map((m) => m.type));
 
-  console.log('== skenario 2: antrean TV menyusut, Pilihan tetap kosong ==');
+  console.log('== skenario 2: antrean TV tampil, angka tab sesuai isi ==');
   p.state(S(['AAA', 'BBB', 'CCC']), null);
   check('antrean tampil 3 di TV', p.el('liveQueueList').children.length === 3, p.el('liveQueueList').children.length);
+  check('angka tab dedupe Antrean+Pilihan = 3', String(p.el('tabPlaylistCount').textContent) === '3', p.el('tabPlaylistCount').textContent);
   p.state(S(['BBB', 'CCC']), { videoId: 'AAA', title: 'Lagu AAA' });
-  check('A diputar: Pilihan tetap kosong', p.saved().length === 0, p.saved());
+  check('A diputar: Pilihan tetap 3 belum dikirim', p.saved().length === 3, p.saved());
+  p.state(S(['DDD','EEE','FFF','GGG','HHH','III','JJJ','KKK','LLL','MMM','NNN']), { videoId: 'AAA', title: 'Lagu AAA' });
+  check('angka tab = 11 antrean + 3 pilihan', String(p.el('tabPlaylistCount').textContent) === '14', p.el('tabPlaylistCount').textContent);
   p.state([], null);
-  check('semua selesai: Pilihan tetap kosong', p.saved().length === 0, p.saved());
 
-  console.log('== skenario 3: + saat putus masuk Pilihan, tahan reload ==');
+  console.log('== skenario 3: Pilihan tahan putus + reload ==');
   p.ws().close();
   addBtns[0].onclick({ stopPropagation() {} });
   addBtns[1].onclick({ stopPropagation() {} });
@@ -189,6 +191,7 @@ async function main() {
   p2.state(S(['BBB', 'CCC']), {videoId:'AAA',title:'Lagu A'});
   p2.el('btnClearQueue').onclick();
   check('kosongkan antrean TV terkirim', p2.ws().sent.at(-1).type === 'queue_clear');
+  p2.state([], null); // TV mengonfirmasi antrean kosong
 
   console.log('== skenario 5: hapus Pilihan via ✕ dan antrean TV per ID ==');
   p2.ws().close();
