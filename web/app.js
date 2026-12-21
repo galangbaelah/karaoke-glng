@@ -129,6 +129,7 @@
      Token sesi dari server disimpan per host TV; reconnect sesudah
      kode QR berotasi tetap diterima tanpa scan ulang. */
   var reconnectDelay = 1000, heartbeatTimer = null, lastPongAt = 0, reconnectTimer = null;
+  var authFailCount = 0; // v2.2.1: 4001 dicoba ulang terbatas, bukan kunci permanen
   function sessionGet() {
     try { return localStorage.getItem('glng-session-' + location.hostname) || ''; } catch (e) { return ''; }
   }
@@ -187,6 +188,7 @@
       if (socket !== ws) return;
       ws = null;
       wsOk = false;
+      stopHeartbeat();
       clearTimeout(timeout);
       clearInterval(heartbeat);
       try { socket.close(); } catch (e) {}
@@ -194,9 +196,13 @@
         resetMic();
         $('btnRescan').classList.remove('hidden');
         $('btnDisconnect').classList.add('hidden');
-        $('npCard').classList.add('hidden');
-        lastState = null;
-        liveQueue = [];
+        /* v2.2.1: putus sementara jangan mengosongkan tampilan
+           antrean/lagu; hanya putus manual yang membersihkan. */
+        if (manualDisconnect) {
+          $('npCard').classList.add('hidden');
+          lastState = null;
+          liveQueue = [];
+        }
         pendingAdds = Object.create(null);
         renderPlaylist();
         if (manualDisconnect) return;
@@ -206,13 +212,23 @@
           return;
         }
         if (ev.code === 4001) {
+          /* v2.2.1: TV baru restart / sesi basi bisa menolak sesaat.
+             Coba ulang terbatas dulu; baru kunci + hapus token lokal
+             kalau penolakan berulang. */
+          authFailCount++;
+          if (authFailCount <= 3) {
+            setConn(false, 'Sesi ditolak TV, mencoba lagi… (' + authFailCount + '/3)');
+            retryTimer = setTimeout(function () { retryTimer = null; connectWithWsPort(); }, 5000);
+            return;
+          }
+          try { localStorage.removeItem('glng-session-' + location.hostname); } catch (e) {}
           authFailed = true;
-          setConn(false, 'Kode tidak cocok atau kedaluwarsa. Periksa kode di TV.');
+          setConn(false, 'Kode tidak cocok atau kedaluwarsa. Scan QR / masukkan kode baru dari TV.');
           return;
         }
         setConn(false, 'Koneksi putus. Menghubungkan ulang…');
       }
-      retryConnection();
+      scheduleReconnect();
     }
 
     socket.onopen = function () {
@@ -224,9 +240,13 @@
       var msg;
       try { msg = JSON.parse(ev.data); } catch (e) { return; }
       if (!msg || !msg.type) return;
+      if (msg.type === 'pong') { lastPongAt = Date.now(); return; }
       if (!accepted) {
         if (msg.type !== 'hello' || !msg.ok) return;
         accepted = true;
+        authFailCount = 0;
+        reconnectDelay = 1000;
+        startHeartbeat();
         if (msg.session) sessionSet(msg.session);
         if (MODE === 'tv') {
           clearTimeout(timeout);
@@ -239,7 +259,7 @@
           heartbeat = setInterval(function () {
             if (socket !== ws) return;
             var age = Date.now() - lastStateAt;
-            if (wsOk && age >= 15000) lost({});
+            if (wsOk && age >= 45000) lost({});
             else if (!wsOk || age >= 5000) send({ type: 'sync' });
           }, 5000);
         }
@@ -713,7 +733,9 @@
     if (peerLeftTimer) return;
     peerLeftTimer = setTimeout(function () {
       peerLeftTimer = null;
-      if (!hadPhone) resetSession();
+      /* v2.2.1: HP putus sementara tidak menghapus lagu/antrean.
+         Reset hanya kalau memang tidak ada lagu/antrean aktif. */
+      if (!hadPhone && !current && !queue.length && !localPlaying) resetSession();
     }, 60000);
   }
   function cancelPeerLeftGrace() {
@@ -723,9 +745,10 @@
   function observeSession(epoch) {
     if (typeof epoch !== 'number') return;
     if (sessionEpoch !== null && epoch <= sessionEpoch) return;
-    var changed = sessionEpoch !== null;
+    /* v2.2.1: epoch naik = server menutup sesi lama, BUKAN perintah
+       menghapus lagu/antrean yang sedang jalan. Dulu resetSession()
+       di sini membypass grace dan mengosongkan antrean TV. */
     sessionEpoch = epoch;
-    if (changed) resetSession();
   }
 
   function stopStream() {
@@ -2391,5 +2414,17 @@
   var ul = $('btnUpdateLater'); if (ul) ul.onclick = function () { closeUpdateModal(true); };
   var um = $('updateModal');
   if (um) um.addEventListener('click', function (e) { if (e.target === um) closeUpdateModal(true); });
+  /* v2.2.1: layar HP menyala lagi / WiFi pulih = langsung sambung
+     ulang atau sync, jangan tunggu timer reconnect. */
+  if (document.addEventListener) document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState !== 'visible' || manualDisconnect) return;
+    if (!ws || ws.readyState !== 1) { authFailed = false; authFailCount = 0; connectWithWsPort(); }
+    else if (MODE === 'phone') { send({ type: 'sync' }); send({ type: 'ping' }); }
+  });
+  if (window.addEventListener) window.addEventListener('online', function () {
+    if (!manualDisconnect && (!ws || ws.readyState !== 1)) {
+      authFailed = false; authFailCount = 0; connectWithWsPort();
+    }
+  });
   connectWithWsPort();
 })();

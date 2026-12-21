@@ -39,6 +39,7 @@ public class KeepAliveService extends Service {
     private static final int NOTIF_ID = 1;
 
     private PowerManager.WakeLock wakeLock;
+    private android.net.wifi.WifiManager.WifiLock wifiLock;
 
     /** Nyalakan dari activity (hanya saat tersambung ke TV). */
     public static void start(Context ctx) {
@@ -70,12 +71,26 @@ public class KeepAliveService extends Service {
                     "KaraokeRemote:KeepAlive");
             wakeLock.setReferenceCounted(false);
         }
+        /* v2.2.1: WifiLock mendampingi wake lock; layar mati tidak
+           lagi menurunkan daya WiFi sampai soket ke TV putus. */
+        android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager)
+                getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+        if (wm != null) {
+            int mode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                    ? android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                    : android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF;
+            wifiLock = wm.createWifiLock(mode, "KaraokeRemote:Wifi");
+            wifiLock.setReferenceCounted(false);
+        }
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (wakeLock != null && !wakeLock.isHeld()) {
             try { wakeLock.acquire(); } catch (Exception ignored) {}
+        }
+        if (wifiLock != null && !wifiLock.isHeld()) {
+            try { wifiLock.acquire(); } catch (Exception ignored) {}
         }
         startForeground(NOTIF_ID, buildNotification());
         // Kalau sistem sempat mematikan service, nyalakan lagi sendiri.
@@ -87,6 +102,9 @@ public class KeepAliveService extends Service {
         try { stopForeground(true); } catch (Exception ignored) {}
         if (wakeLock != null && wakeLock.isHeld()) {
             try { wakeLock.release(); } catch (Exception ignored) {}
+        }
+        if (wifiLock != null && wifiLock.isHeld()) {
+            try { wifiLock.release(); } catch (Exception ignored) {}
         }
         super.onDestroy();
     }
