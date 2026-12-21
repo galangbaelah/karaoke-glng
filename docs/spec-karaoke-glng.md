@@ -1,4 +1,4 @@
-# Karaoke Glng — Spec Kit ringkas
+# Karaoke GLNG — Spec Kit ringkas
 
 ## Constitution
 - Fork pribadi dari khaliefk/karaoke (MIT, Copyright Khalief Alwi). Lisensi dan atribusi upstream dipertahankan.
@@ -6,7 +6,7 @@
 - Update hanya dari fork ini, bukan APK upstream, kecuali pengguna menyetujui eksplisit.
 
 ## Spec
-- Nama tampilan: Karaoke Glng TV dan Karaoke Glng Remote.
+- Nama tampilan: Karaoke GLNG TV dan Karaoke GLNG Remote.
 - Fungsi tetap: TV menampilkan video/suara, HP remote cari lagu/antrean/kontrol/volume.
 - README versi kita: cara pasang, cara pakai, izin opsional, peringatan jaringan.
 - Update checker menunjuk version.json dan APK di fork galangbaelah/karaoke-glng.

@@ -13,6 +13,13 @@ import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.LinearGradient;
+import android.graphics.Shader;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
+import android.util.TypedValue;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -56,7 +63,7 @@ public class MainActivity extends Activity {
     private static final int REQ_MIC = 102;
 
     private WebView webView;
-    private LinearLayout scanView;
+    private View scanView;
     private TextView scanText;
     private long updateDownloadId = -1;
     private long installLaunchedId = -1;
@@ -67,9 +74,10 @@ public class MainActivity extends Activity {
     private String pairCode;
     /* v1.3.9: port aktual TV. Server TV bisa pindah port kalau 8080/8081
        kepakai; QR membawa port HTTP-nya, /api/info membawa port WS-nya. */
-    private int tvHttpPort = 8080;
-    private int tvWsPort = 8081;
+    private int tvWsPort;
+    private int pairingAttempt;
     private boolean pendingMic;
+    private int micGeneration;
     private MicStreamer micStreamer;
 
     @Override
@@ -121,6 +129,8 @@ public class MainActivity extends Activity {
             }
         });
 
+        styleNavyPremiumMotion();
+
         WebSettings s = webView.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -161,6 +171,12 @@ public class MainActivity extends Activity {
             registerReceiver(downloadReceiver, new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE));
         }
         webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                // Tombol Kembali tidak boleh menghidupkan sesi TV lama setelah scan ulang.
+                if (url != null && url.startsWith("http://")) view.clearHistory();
+            }
+
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request,
                                         WebResourceError error) {
@@ -225,7 +241,7 @@ public class MainActivity extends Activity {
         tv.setPadding(24, 16, 24, 16);
         ScrollView sv = new ScrollView(this);
         sv.addView(tv);
-        new AlertDialog.Builder(this)
+        new AlertDialog.Builder(this, R.style.Theme_Karaoke_Dialog)
                 .setTitle("Aplikasi sempat berhenti")
                 .setMessage("Screenshot layar ini dan kirim ke pengembang "
                         + "supaya bisa diperbaiki:")
@@ -267,31 +283,45 @@ public class MainActivity extends Activity {
        port kandidat sampai satu menjawab /api/info, lalu muat URL itu. */
     private static final int[] HTTP_PORTS = {8080, 8082, 18080, 8888};
 
-    private void connectManual(final String ip, final String code) {
+    private void connectManual(String address, final String code) {
+        String[] parts = address.split(":", -1);
+        final String ip = parts[0];
+        int selected = 0;
+        if (parts.length > 1) {
+            for (int p : HTTP_PORTS) {
+                if (parts.length == 2 && parts[1].equals(String.valueOf(p))) selected = p;
+            }
+            if (selected == 0) {
+                Toast.makeText(this, "Gunakan port yang tertera di TV.", Toast.LENGTH_LONG).show();
+                return;
+            }
+        }
         if (!isValidIp(ip) || code == null || !code.matches("[0-9]{6}")) {
-            Toast.makeText(this, "IP atau kode tidak valid. IP dan kode ada di layar TV.",
-                    Toast.LENGTH_LONG).show();
+            showGlngToast("IP atau kode tidak valid. IP dan kode ada di layar TV.");
             return;
         }
         stopMicStream();
-        micStreamer = null;
+        final int attempt = ++pairingAttempt;
+        final int[] ports = selected == 0 ? HTTP_PORTS : new int[]{selected};
         tvIp = ip;
         pairCode = code;
+        tvWsPort = 0;
         showWebView();
         new Thread(new Runnable() {
             @Override public void run() {
                 int foundPort = -1;
-                int foundWs = -1;
-                for (int p : HTTP_PORTS) {
+                for (int p : ports) {
                     int ws = probeInfoPort(ip, p);
-                    if (ws > 0) { foundPort = p; foundWs = ws; break; }
+                    if (ws > 0) { foundPort = p; break; }
                 }
-                final int port = foundPort > 0 ? foundPort : 8080;
-                final int wsPort = foundWs > 0 ? foundWs : 8081;
+                final int port = foundPort;
                 runOnUiThread(new Runnable() {
                     @Override public void run() {
-                        tvHttpPort = port;
-                        tvWsPort = wsPort;
+                        if (attempt != pairingAttempt || isFinishing() || isDestroyed()) return;
+                        if (port < 0) {
+                            showScanView("TV tidak ditemukan. Periksa Wi-Fi dan IP, atau masukkan IP:port sesuai layar TV.");
+                            return;
+                        }
                         webView.loadUrl("http://" + ip + ":" + port + "/?mode=phone&code=" + code);
                     }
                 });
@@ -316,7 +346,7 @@ public class MainActivity extends Activity {
             while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
             JSONObject info = new JSONObject(new String(out.toByteArray(), "UTF-8"));
             int ws = info.optInt("wsPort", -1);
-            return ws > 0 ? ws : -1;
+            return ws == port + 1 && info.has("phoneConnected") ? ws : -1;
         } catch (Exception e) {
             return -1;
         } finally {
@@ -324,29 +354,16 @@ public class MainActivity extends Activity {
         }
     }
 
-    /* v1.3.9: sesudah scan QR, tanya /api/info supaya MicStreamer tahu
-       port WS aktual (server TV bisa pindah port). */
-    private void fetchWsPort() {
-        final String ip = tvIp;
-        final int port = tvHttpPort;
-        if (ip == null) return;
-        new Thread(new Runnable() {
-            @Override public void run() {
-                int ws = probeInfoPort(ip, port);
-                if (ws > 0) tvWsPort = ws;
-            }
-        }).start();
-    }
-
     private static boolean isValidIp(String ip) {
         if (ip == null) return false;
-        String[] parts = ip.split("\\.");
+        String[] parts = ip.split("\\.", -1);
         if (parts.length != 4) return false;
         for (String p : parts) {
             if (p.length() == 0 || p.length() > 3) return false;
             for (int i = 0; i < p.length(); i++) {
-                if (!Character.isDigit(p.charAt(i))) return false;
+                if (p.charAt(i) < '0' || p.charAt(i) > '9') return false;
             }
+            if (p.length() > 1 && p.startsWith("0")) return false;
             try {
                 int v = Integer.parseInt(p);
                 if (v < 0 || v > 255) return false;
@@ -354,10 +371,15 @@ public class MainActivity extends Activity {
                 return false;
             }
         }
-        return true;
+        int first = Integer.parseInt(parts[0]), second = Integer.parseInt(parts[1]);
+        return first == 10 || (first == 192 && second == 168)
+                || (first == 172 && second >= 16 && second <= 31);
     }
 
     private void showScanView(String message) {
+        pairingAttempt++;
+        tvWsPort = 0;
+        stopMicStream();
         if (message != null) scanText.setText(message);
         applyScanTheme(); // v1.3.8: tema bisa berubah dari halaman web
         webView.setVisibility(View.GONE);
@@ -369,39 +391,157 @@ public class MainActivity extends Activity {
     /** v1.3.8: terapkan tema (Sistem/Gelap/Terang) ke layar pilihan.
         Dipanggil tiap kali layar pilihan tampil, supaya pilihan yang
         diubah dari halaman web langsung kebaca di sini. */
+    /** Navy Premium: cincin glow logo, animasi masuk halus, dan
+        umpan balik tekan (skala 0,97) pada tombol utama/chip. */
+    private void styleNavyPremiumMotion() {
+        View logo = findViewById(R.id.logo_img);
+        if (logo != null) logo.setElevation(dp(8));
+        View card = findViewById(R.id.card_view);
+        if (card != null) {
+            card.setAlpha(0f);
+            card.setTranslationY(dp(24));
+            card.animate().alpha(1f).translationY(0f).setDuration(320)
+                    .setInterpolator(new android.view.animation.DecelerateInterpolator())
+                    .start();
+        }
+        int[] pressIds = {R.id.scan_btn, R.id.manual_btn, R.id.theme_btn, R.id.battery_btn};
+        for (int id : pressIds) {
+            final View v = findViewById(id);
+            if (v == null) continue;
+            v.setOnTouchListener(new View.OnTouchListener() {
+                @Override public boolean onTouch(View view, android.view.MotionEvent e) {
+                    if (e.getAction() == android.view.MotionEvent.ACTION_DOWN) {
+                        view.animate().scaleX(0.97f).scaleY(0.97f).setDuration(120).start();
+                    } else if (e.getAction() == android.view.MotionEvent.ACTION_UP
+                            || e.getAction() == android.view.MotionEvent.ACTION_CANCEL) {
+                        view.animate().scaleX(1f).scaleY(1f).setDuration(160).start();
+                    }
+                    return false;
+                }
+            });
+        }
+    }
+
+    private int dp(int v) {
+        return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v,
+                getResources().getDisplayMetrics());
+    }
+
+    private GradientDrawable rounded(int fill, int stroke, float radiusDp) {
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.RECTANGLE);
+        g.setColor(fill);
+        g.setCornerRadius(dp((int) radiusDp));
+        if (stroke != 0) g.setStroke(dp(1), stroke);
+        return g;
+    }
+
+    private GradientDrawable primaryGradient() {
+        GradientDrawable g = new GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{0xFF00CFFF, 0xFF2563EB, 0xFF9333EA});
+        g.setShape(GradientDrawable.RECTANGLE);
+        g.setCornerRadius(dp(999));
+        return g;
+    }
+
     private void applyScanTheme() {
-        boolean dark = ThemeHelper.isDark(this);
-        View root = findViewById(R.id.root_view);
-        if (root != null) root.setBackgroundColor(ThemeHelper.bg(dark));
-        if (scanText != null) scanText.setTextColor(ThemeHelper.text(dark));
+        // Navy Premium: layar sambung selalu navy premium, tidak
+        // mengikuti tema terang HP, supaya identitasnya konsisten.
+        boolean dark = true;
+        TextView title = findViewById(R.id.title_text);
+        if (title != null) {
+            SpannableString ts = new SpannableString("KARAOKE GLNG");
+            ts.setSpan(new ForegroundColorSpan(0xFFFFFFFF), 0, 7, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            title.setText(ts);
+            final TextView ft = title;
+            title.post(new Runnable() {
+                @Override public void run() {
+                    float w = ft.getPaint().measureText("KARAOKE GLNG");
+                    float start = ft.getPaint().measureText("KARAOKE ");
+                    float f = start / w;
+                    ft.getPaint().setShader(new LinearGradient(0, 0, w, 0,
+                            new int[]{0xFFFFFFFF, 0xFFFFFFFF, 0xFF00CFFF, 0xFF2563EB, 0xFFA855F7},
+                            new float[]{0f, f, f + 0.01f, (f + 1f) / 2f, 1f},
+                            Shader.TileMode.CLAMP));
+                    ft.invalidate();
+                }
+            });
+        }
+        TextView subtitle = findViewById(R.id.subtitle_text);
+        if (subtitle != null) subtitle.setTextColor(ThemeHelper.muted(dark));
+        View card = findViewById(R.id.card_view);
+        if (card != null) {
+            card.setBackground(rounded(0xE60A1B3D, 0xFF33549B, 28));
+            card.setElevation(dp(6));
+        }
+        if (scanText != null) {
+            scanText.setTextColor(0xFFEAF2FF);
+            String cur = scanText.getText().toString();
+            if (cur.startsWith("Pilih cara sambung")) {
+                SpannableString ss = new SpannableString(cur);
+                int a = cur.indexOf("scan QR-nya");
+                if (a >= 0) ss.setSpan(new ForegroundColorSpan(0xFF00CFFF), a, a + 11, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                int b = cur.indexOf("kode 6 digit");
+                if (b >= 0) ss.setSpan(new ForegroundColorSpan(0xFF00CFFF), b, b + 12, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                scanText.setText(ss);
+            }
+        }
         TextView label = findViewById(R.id.manual_label);
         if (label != null) label.setTextColor(ThemeHelper.muted(dark));
-        EditText ip = findViewById(R.id.manual_ip);
-        if (ip != null) {
-            ip.setTextColor(ThemeHelper.text(dark));
-            ip.setHintTextColor(ThemeHelper.hint(dark));
+        int[] inputIds = {R.id.manual_ip, R.id.manual_code};
+        for (int id : inputIds) {
+            EditText et = findViewById(id);
+            if (et != null) {
+                et.setTextColor(0xFFEAF2FF);
+                et.setHintTextColor(0xFF8FA8CF);
+                et.setBackground(rounded(0xFF0A1B3D, 0xFF33549B, 999));
+                et.setBackgroundTintList(null);
+            }
         }
-        EditText code = findViewById(R.id.manual_code);
-        if (code != null) {
-            code.setTextColor(ThemeHelper.text(dark));
-            code.setHintTextColor(ThemeHelper.hint(dark));
+        int[] primaryIds = {R.id.scan_btn, R.id.manual_btn};
+        for (int id : primaryIds) {
+            Button b = findViewById(id);
+            if (b != null) {
+                b.setBackground(primaryGradient());
+                b.setBackgroundTintList(null);
+                b.setTextColor(0xFFFFFFFF);
+                b.setElevation(dp(6));
+            }
         }
         updateThemeButton();
     }
 
+
+    /** Toast gaya Navy Premium GLNG, bukan toast bawaan lama. */
+    private void showGlngToast(String msg) {
+        TextView t = new TextView(this);
+        t.setText(msg); t.setTextColor(0xFFEAF2FF); t.setTextSize(15);
+        t.setPadding(44, 28, 44, 28);
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{0xFF0A2A66, 0xFF3B1470});
+        bg.setCornerRadius(999); bg.setStroke(2, 0xFF38BDF8);
+        t.setBackground(bg);
+        Toast toast = new Toast(this);
+        toast.setView(t); toast.setDuration(Toast.LENGTH_LONG);
+        toast.setGravity(android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL, 0, 120);
+        toast.show();
+    }
+
     private void updateThemeButton() {
-        Button b = findViewById(R.id.theme_btn);
-        if (b == null) return;
-        boolean dark = ThemeHelper.isDark(this);
-        b.setText("\uD83C\uDFA8 Tema: " + ThemeHelper.label(ThemeHelper.getTheme(this)));
-        b.setBackgroundTintList(ColorStateList.valueOf(ThemeHelper.ghostBtn(dark)));
-        b.setTextColor(ThemeHelper.ghostBtnText(dark));
-        // v1.4.9: tombol "Jaga tetap hidup" ikut tema yang sama.
-        Button kb = findViewById(R.id.battery_btn);
-        if (kb != null) {
-            kb.setBackgroundTintList(ColorStateList.valueOf(ThemeHelper.ghostBtn(dark)));
-            kb.setTextColor(ThemeHelper.ghostBtnText(dark));
+        boolean dark = true; // chip selalu navy premium
+        int[] chipIds = {R.id.theme_btn, R.id.battery_btn};
+        for (int id : chipIds) {
+            Button b = findViewById(id);
+            if (b != null) {
+                b.setBackground(rounded(0xE60A1B3D, 0xFF33549B, 999));
+                b.setBackgroundTintList(null);
+                b.setTextColor(0xFFEAF2FF);
+                b.setElevation(0);
+            }
         }
+        Button b = findViewById(R.id.theme_btn);
+        if (b != null) b.setText("Tema: " + ThemeHelper.label(ThemeHelper.getTheme(this)) + "  \u2304");
     }
 
     /** v1.3.8: dialog pilih tema. Pilih langsung tersimpan + diterapkan. */
@@ -413,7 +553,7 @@ public class MainActivity extends Activity {
         for (int i = 0; i < modes.length; i++) {
             if (modes[i].equals(cur)) checked = i;
         }
-        new AlertDialog.Builder(this)
+        new AlertDialog.Builder(this, R.style.Theme_Karaoke_Dialog)
                 .setTitle("Tema tampilan")
                 .setSingleChoiceItems(labels, checked,
                         new DialogInterface.OnClickListener() {
@@ -444,19 +584,19 @@ public class MainActivity extends Activity {
             if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                 launchScanner();
             } else {
-                Toast.makeText(this, "Izin kamera dibutuhkan untuk scan QR. "
-                        + "Bisa pakai kode manual di bawah.",
-                        Toast.LENGTH_LONG).show();
+                showGlngToast("Izin kamera dibutuhkan untuk scan QR. "
+                        + "Bisa pakai kode manual di bawah.");
             }
         } else if (requestCode == REQ_MIC) {
+            if (!pendingMic) return;
+            pendingMic = false;
             if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                if (pendingMic) startMicStream();
+                startMicStream();
             } else {
                 // ditolak: beri tahu halaman web, biar tombol balik OFF
                 // dengan pesan sopan. JANGAN crash.
                 jsMicState("denied");
             }
-            pendingMic = false;
         }
     }
 
@@ -464,21 +604,15 @@ public class MainActivity extends Activity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (requestCode == REQ_SCAN && resultCode == RESULT_OK && data != null) {
             String url = data.getStringExtra("url");
-            if (url != null && url.startsWith("http") && url.contains("mode=phone")) {
-                try {
-                    Uri u = Uri.parse(url);
-                    tvIp = u.getHost();
-                    pairCode = u.getQueryParameter("code");
-                    int p = u.getPort();
-                    tvHttpPort = p > 0 ? p : 8080;
-                    fetchWsPort();
-                } catch (Exception ignored) {}
-                showWebView();
-                webView.loadUrl(url);
-            } else {
-                Toast.makeText(this, "QR ini bukan QR Karaoke for TV",
-                        Toast.LENGTH_LONG).show();
-            }
+            try {
+                Uri u = Uri.parse(url == null ? "" : url);
+                if ("http".equals(u.getScheme()) && "phone".equals(u.getQueryParameter("mode"))
+                        && isValidIp(u.getHost()) && u.getPort() > 0) {
+                    connectManual(u.getHost() + ":" + u.getPort(), u.getQueryParameter("code"));
+                    return;
+                }
+            } catch (IllegalArgumentException ignored) {}
+            showScanView("QR tidak sesuai. Scan QR pairing TV atau masukkan IP dan kode.");
             return;
         }
         if (requestCode == REQ_SCAN && resultCode == RESULT_CANCELED && data != null
@@ -534,7 +668,7 @@ public class MainActivity extends Activity {
         SharedPreferences prefs = getSharedPreferences("karaoke", MODE_PRIVATE);
         if (prefs.getBoolean("battery_prompted", false)) return;
         prefs.edit().putBoolean("battery_prompted", true).apply();
-        new AlertDialog.Builder(this)
+        new AlertDialog.Builder(this, R.style.Theme_Karaoke_Dialog)
                 .setTitle("Baterai tanpa batas?")
                 .setMessage("Supaya remote tidak mati sendiri saat diminimize "
                         + "atau layar HP mati, izinkan aplikasi ini berjalan "
@@ -574,7 +708,7 @@ public class MainActivity extends Activity {
                 ? new String[]{"Baterai tanpa batas",
                         "Autostart (Xiaomi/POCO)", "Tutup"}
                 : new String[]{"Baterai tanpa batas", "Tutup"};
-        new AlertDialog.Builder(this)
+        new AlertDialog.Builder(this, R.style.Theme_Karaoke_Dialog)
                 .setTitle("Jaga remote tetap hidup")
                 .setItems(items, new DialogInterface.OnClickListener() {
                     @Override
@@ -624,7 +758,7 @@ public class MainActivity extends Activity {
             stopMicStream();
             return;
         }
-        if (tvIp == null || pairCode == null) {
+        if (tvIp == null || pairCode == null || tvWsPort <= 0) {
             jsMicState("error");
             return;
         }
@@ -644,17 +778,23 @@ public class MainActivity extends Activity {
        (bug v1.3.0). MicStreamer.start() sendiri sudah idempotent. */
     private void startMicStream() {
         stopMicStream();
+        final int generation = micGeneration;
         micStreamer = new MicStreamer(tvIp, tvWsPort, pairCode, new MicStreamer.Listener() {
             @Override
             public void onMicState(final String state) {
-                jsMicState(state);
+                runOnUiThread(() -> {
+                    if (generation == micGeneration) jsMicState(state);
+                });
             }
         });
         micStreamer.start();
     }
 
     private void stopMicStream() {
+        pendingMic = false;
+        micGeneration++;
         if (micStreamer != null) micStreamer.stop();
+        micStreamer = null;
     }
 
     /** Teruskan status mic ke halaman web (tombol + pesan). */
@@ -673,12 +813,40 @@ public class MainActivity extends Activity {
 
     /** Dipanggil dari halaman web saat user menekan "Scan Ulang QR TV". */
     private class JsBridge {
+        private boolean collectionKey(String key) {
+            return "karaokePlaylist.v1".equals(key) || "karaokeFavorit.v1".equals(key)
+                    || "karaokeRiwayat.v1".equals(key);
+        }
+
+        @JavascriptInterface
+        public String readCollection(String key) {
+            if (!collectionKey(key)) return null;
+            return getSharedPreferences("collections", MODE_PRIVATE).getString(key, null);
+        }
+
+        @JavascriptInterface
+        public void saveCollection(String key, String json) {
+            if (!collectionKey(key) || json == null) return;
+            getSharedPreferences("collections", MODE_PRIVATE).edit().putString(key, json).apply();
+        }
+
+        // Mic mengikuti port koneksi kontrol yang sudah dikonfirmasi TV.
+        @JavascriptInterface
+        public void connectedPort(final int port) {
+            runOnUiThread(() -> {
+                for (int http : HTTP_PORTS) {
+                    if (port == http + 1) tvWsPort = port;
+                }
+            });
+        }
+
         @JavascriptInterface
         public void rescan() {
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
-                    startScan();
+                    webView.loadUrl("about:blank");
+                    showScanView("Scan QR pairing atau masukkan IP dan kode dari TV.");
                 }
             });
         }
@@ -906,7 +1074,7 @@ public class MainActivity extends Activity {
             DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
             if (dm == null) return;
             DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
-            req.setTitle("B.O.K update");
+            req.setTitle("Karaoke GLNG update");
             req.setDescription("Mengunduh update...");
             req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
             req.setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, "karaoke-update.apk");

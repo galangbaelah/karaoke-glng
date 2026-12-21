@@ -58,7 +58,12 @@ public class KeepAliveService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        /* v2.1.0: promosi foreground segera di onCreate, jangan tunggu
+           onStartCommand + wake lock. Di HP/emulator lambat tenggat
+           startForegroundService bisa lewat dan aplikasi crash
+           ForegroundServiceDidNotStartInTimeException. */
         createChannel();
+        startForeground(NOTIF_ID, buildNotification());
         PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
         if (pm != null) {
             wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,

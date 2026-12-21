@@ -47,12 +47,14 @@ public final class ThemeHelper {
         return "Sistem";
     }
 
-    /* Warna layar pilihan, sepasang gelap/terang. Hijau tombol
-       (#16A34A) sama di kedua tema. */
-    public static int bg(boolean dark) { return dark ? 0xFF111111 : 0xFFF4F4F5; }
-    public static int text(boolean dark) { return dark ? 0xFFFFFFFF : 0xFF171717; }
-    public static int muted(boolean dark) { return dark ? 0xFFAAAAAA : 0xFF71717A; }
-    public static int hint(boolean dark) { return dark ? 0xFF888888 : 0xFFA1A1AA; }
-    public static int ghostBtn(boolean dark) { return dark ? 0xFF262626 : 0xFFE4E4E7; }
-    public static int ghostBtnText(boolean dark) { return dark ? 0xFFFFFFFF : 0xFF171717; }
+    /* Warna layar pilihan Karaoke GLNG: biru modern bersih di kedua
+       tema, termasuk saat pilihan Sistem mengikuti HP terang. */
+    public static int bg(boolean dark) { return dark ? 0xFF06142E : 0xFFEEF5FF; }
+    public static int text(boolean dark) { return dark ? 0xFFFFFFFF : 0xFF0F2A5C; }
+    public static int muted(boolean dark) { return dark ? 0xFFBCD7FF : 0xFF52719E; }
+    public static int hint(boolean dark) { return dark ? 0xFF8FB3E8 : 0xFF7C93B8; }
+    public static int ghostBtn(boolean dark) { return dark ? 0xFF16325F : 0xFFDBEAFE; }
+    public static int ghostBtnText(boolean dark) { return dark ? 0xFFFFFFFF : 0xFF0F2A5C; }
+    public static int primary(boolean dark) { return 0xFF2563EB; }
+    public static int inputBg(boolean dark) { return dark ? 0xFF0D2147 : 0xFFFFFFFF; }
 }

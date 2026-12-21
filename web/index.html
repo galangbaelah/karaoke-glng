@@ -3,11 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>Karaoke Glng</title>
+<title>Karaoke GLNG</title>
 <meta name="theme-color" content="#06142e">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<div id="splash" class="splash" aria-hidden="true"><div class="splash-mic">🎤</div><div class="splash-title">KARAOKE <span class="brand-glng">GLNG</span></div><div class="splash-sub">Navy Premium · nyanyi bareng di rumah</div><div class="splash-wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+<div id="onboardModal" class="about-modal hidden"><div class="about-card onboard-card">
+<div class="about-title">🎤 KARAOKE <span class="brand-glng">GLNG</span></div>
+<div id="onboardBody" class="onboard-body"></div>
+<div class="onboard-dots" id="onboardDots"></div>
+<button id="btnOnboardNext" class="btn primary about-close">Lanjut</button>
+<button id="btnOnboardSkip" class="btn ghost about-close">Lewati</button>
+</div></div>
 
 <!-- ============ MODE TV ============ -->
 <div id="tvView" class="hidden">
@@ -20,9 +28,10 @@
     <img id="qrImg" class="qr-img" src="/qr.png" alt="QR pairing">
     <div class="wait-code-label">atau masukkan kode di HP:</div>
     <div id="pairCode" class="wait-code">------</div>
-    <div id="qrCountdown" class="wait-countdown">QR baru dalam 30 dtk</div>
+    <div id="phoneConnectedBanner" class="phone-connected hidden">✓ HP TERHUBUNG — cari lagu dari HP</div>
+        <div id="qrCountdown" class="wait-countdown">QR baru dalam 120 dtk</div>
     <div id="waitIp" class="wait-ip"></div>
-    <div class="wait-version" id="tvVersion">v1.4.2</div>
+    <div class="wait-version" id="tvVersion">v2.0.0</div>
     <div class="wait-actions">
       <button id="btnLocalWait" class="btn ghost-tv">🎵 File Lokal</button>
       <button id="btnAboutWait" class="btn ghost-tv">About</button>
@@ -32,6 +41,8 @@
   <!-- Layar player -->
   <div id="playerScreen" class="player-screen hidden">
     <div id="playerWrap"><div id="player"></div></div>
+    <div id="tvOverlayTop" class="tv-overlay-top"><span class="tv-ov-brand">🎤 KARAOKE <span class="brand-glng">GLNG</span></span><span id="tvOvQuality" class="chip">480p</span></div>
+    <div id="tvBuffering" class="tv-buffering hidden"><div class="spinner"></div><div>Memuat lagu…</div></div>
     <div id="nowBar" class="now-bar">
       <div class="now-text">
         <div id="nowTitle" class="now-title"></div>
@@ -39,17 +50,6 @@
       </div>
       <button id="btnLocalPlayer" class="btn small">🎵 Nada</button>
       <button id="btnExitPlayer" class="btn small danger-outline">Keluar</button>
-    </div>
-  </div>
-  <!-- Popup donasi "Traktir Kopi" (v1.4.8, mode TV saja): muncul tiap
-       aplikasi TV dibuka. QRIS user, tidak wajib — tombol Tutup
-       kembali ke layar tunggu biasa. -->
-  <div id="donateModal" class="about-modal hidden">
-    <div class="about-card donate-card">
-      <div class="donate-title">☕ Traktir Kopi</div>
-      <p class="donate-sub">Kalau aplikasi ini membantu, traktir kami kopi lewat QRIS di bawah. Tidak wajib.</p>
-      <img id="donateQr" class="donate-qr" src="/qris-donasi.jpg" alt="QRIS Traktir Kopi">
-      <button id="btnDonateClose" class="btn primary about-close">Tutup</button>
     </div>
   </div>
 </div>
@@ -93,7 +93,7 @@
 <!-- ============ MODE PHONE ============ -->
 <div id="phoneView" class="hidden">
   <header class="phone-header">
-    <div class="phone-title">🎤 Karaoke Glng</div>
+    <div class="phone-title"><span class="brand-mic">🎤</span> KARAOKE <span class="brand-glng">GLNG</span><div class="brand-sub">Remote karaoke di HP kamu</div></div>
     <div class="conn-right">
       <button id="btnTheme" class="btn small" title="Tema tampilan">🎨 Sistem</button>
       <button id="btnDisconnect" class="btn small danger-outline">Putus</button>
@@ -101,6 +101,10 @@
     </div>
   </header>
   <div id="connMsg" class="conn-msg">Menghubungkan ke TV…</div>
+  <div id="btnRescan" class="hidden">
+    <button id="btnReconnect" class="btn">Sambungkan lagi</button>
+    <button class="btn" onclick="rescanQr()">QR atau kode baru</button>
+  </div>
 
   <!-- Mic HP (v1.3.0, default volume 50% sejak v1.3.1): ON = suara HP
        dikirim ke TV, keluar lewat speaker TV. OFF = pakai mic wireless
@@ -113,6 +117,7 @@
       <input id="micVolSlider" type="range" min="0" max="100" value="50" title="Volume mic">
       <span id="micVolVal">50</span>
     </div>
+    <div class="mic-meter" aria-label="Level mic"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><span id="micLatency" class="mic-latency">latensi —</span></div>
     <div id="micStatus" class="mic-status"></div>
   </section>
 
@@ -121,7 +126,7 @@
        (folder pilihan + folder bawaan). Lagu YouTube tidak bisa
        di-transpose. -->
   <section class="np-card">
-    <div class="np-label">🎵 FILE LOKAL — TRANSPOSE</div>
+    <div class="np-label">🎵 FILE LOKAL · UBAH NADA</div>
     <div id="localNowTitleP" class="local-now-title">Belum ada lagu lokal yang diputar</div>
     <div class="local-trial-row">
       <span class="local-label">Nada:</span>
@@ -145,14 +150,15 @@
 
   <div id="tabCari">
   <section class="search-box">
-    <input id="searchInput" type="search" placeholder="Cari lagu karaoke…" enterkeyhint="search">
+    <input id="searchInput" type="search" placeholder="🔍  Cari lagu karaoke…" enterkeyhint="search">
     <button id="searchBtn" class="btn primary">Cari</button>
   </section>
+  <div id="searchHistory" class="search-history"></div>
   <div id="searchStatus" class="search-status"></div>
   <div id="results" class="results"></div>
 
   <section id="npCard" class="np-card hidden">
-    <div class="np-label">SEDANG DIPUTAR</div>
+    <div class="np-label">▶ SEDANG DIPUTAR</div>
     <div id="npTitle" class="np-title">—</div>
     <div id="npProgress" class="np-progress"><div id="npBar" class="np-bar"></div></div>
     <div id="npTime" class="np-time">0:00 / 0:00</div>
@@ -165,13 +171,13 @@
       <button id="btnFavNow" class="btn ctrl" title="Favorit">☆</button>
     </div>
     <div class="vol-row">
-      <span>Kualitas anti-lag:</span>
+      <span class="quality-label">⚡ Kualitas anti-lag</span>
       <select id="qualitySelect" title="Kualitas video di TV">
         <option value="medium">Hemat 360p</option>
         <option value="large" selected>Seimbang 480p</option>
         <option value="hd720">Jernih 720p</option>
         <option value="default">Auto YouTube</option>
-      </select>
+      </select> <span id="qualityActive" class="quality-active"></span>
     </div>
     <div class="vol-row">
       <span>🔈</span>
@@ -183,15 +189,17 @@
   </div>
 
   <div id="tabPlaylist" class="hidden">
-  <!-- v1.4.1: playlist tersimpan di HP. Tombol ini SATU-SATUNYA jalan
-       playlist masuk ke TV, tidak ada kirim otomatis saat sambung. -->
-  <button id="btnPlayPlaylist" class="btn primary playlist-play">▶ Putar playlist ke TV</button>
   <div id="playlistStatus" class="playlist-status"></div>
   <section class="queue-sec">
     <div class="queue-head">
-      <span>Playlist (<span id="queueCount">0</span>)</span>
-      <button id="btnClearQueue" class="btn small danger">Bersihkan</button>
+      <span>Antrean TV</span>
+      <button id="btnClearQueue" class="btn small danger">Kosongkan antrean TV</button>
     </div>
+    <div id="liveQueueList" class="queue-list"></div>
+  </section>
+  <section class="queue-sec">
+    <div class="queue-head"><span>Playlist HP (<span id="queueCount">0</span>)</span></div>
+    <button id="btnPlayPlaylist" class="btn primary playlist-play">▶ Putar playlist dan ganti antrean TV</button>
     <div id="queueList" class="queue-list"></div>
   </section>
   <button id="btnDeleteSaved" class="btn ghost small danger-outline">Hapus simpanan playlist</button>
@@ -214,6 +222,7 @@
   </div>
 
   <div id="tabFavorit" class="hidden">
+  <div id="favoriteStatus" role="status"></div>
   <div class="playlist-status">Favorit dan riwayat tersimpan lokal di HP ini saja, tanpa akun.</div>
   <section class="queue-sec">
     <div class="queue-head"><span>⭐ Favorit (<span id="favCount">0</span>)</span></div>
@@ -225,21 +234,19 @@
   </section>
   </div>
 
-  <button id="btnRescan" class="btn ghost hidden" onclick="rescanQr()">Scan Ulang QR TV</button>
-
   <footer class="phone-footer">
     <button id="btnAboutPhone" class="btn ghost small">About</button>
     <button id="btnExitPhone" class="btn ghost small danger-outline">Keluar</button>
-    <span class="phone-version" id="phoneVersion">v1.4.2</span>
+    <span class="phone-version" id="phoneVersion">v2.0.0</span>
   </footer>
 </div>
 
 <!-- ============ ABOUT (dipakai TV + HP) ============ -->
 <div id="aboutModal" class="about-modal hidden">
   <div class="about-card">
-    <div id="aboutTitle" class="about-title">🎤 Karaoke Glng</div>
+    <div id="aboutTitle" class="about-title">🎤 KARAOKE <span class="brand-glng">GLNG</span></div>
     <div id="aboutVersion" class="about-version">Versi 1.1.0</div>
-    <p class="about-desc">Karaoke Glng di TV, dikontrol dari HP. Fork pribadi dari B.O.K (khaliefk/karaoke, MIT). Pakai hanya di WiFi rumah tepercaya; jangan port-forward 8080/8081. Anti-lag: pilih kualitas Hemat/Seimbang di Remote, TV dekat router atau pakai 5GHz, dan DNS router 1.1.1.1 / 1.0.0.1 bila DNS bawaan lemot. Cari lagu tanpa mengganggu layar yang sedang karaoke, dan susun playlist untuk putaran berikutnya.</p>
+    <p class="about-desc">Karaoke GLNG di TV, dikontrol dari HP. Lisensi MIT, atribusi di LICENSE. Pakai hanya di WiFi rumah tepercaya; jangan port-forward 8080/8081. Anti-lag: pilih kualitas Hemat/Seimbang di Remote, TV dekat router atau pakai 5GHz, dan DNS router 1.1.1.1 / 1.0.0.1 bila DNS bawaan lemot. Cari lagu tanpa mengganggu layar yang sedang karaoke, dan susun playlist untuk putaran berikutnya.</p>
     <ul class="about-list">
       <li>Cari lagu dari HP tanpa ganggu layar</li>
       <li>Susun playlist untuk putaran berikutnya</li>
@@ -273,15 +280,17 @@
 <!-- ============ TEMA (mode HP saja, v1.3.8) ============ -->
 <div id="themeModal" class="about-modal hidden">
   <div class="about-card">
-    <div class="about-title">🎨 Tema tampilan</div>
+    <div class="about-title">🎨 Pengaturan tampilan</div>
     <p class="about-desc">Pilih tampilan Remote. "Sistem" ikut pengaturan HP.</p>
     <button class="btn theme-opt about-close" data-theme-opt="system">🖥️ Sistem<span class="theme-check"></span></button>
     <button class="btn theme-opt about-close" data-theme-opt="dark">🌙 Gelap<span class="theme-check"></span></button>
     <button class="btn theme-opt about-close" data-theme-opt="light">☀️ Terang<span class="theme-check"></span></button>
+    <button class="btn theme-opt about-close" data-theme-opt="amoled">⬛ AMOLED<span class="theme-check"></span></button>
+    <button class="btn theme-opt about-close" data-theme-opt="contrast">◐ Kontras tinggi<span class="theme-check"></span></button>
     <button id="btnThemeClose" class="btn ghost about-close">Tutup</button>
   </div>
 </div>
 
-<script src="app.js?v=1.4.8"></script>
+<script src="app.js?v=2.2.0"></script>
 </body>
 </html>

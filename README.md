@@ -1,21 +1,21 @@
-# Karaoke Glng
+# Karaoke GLNG
 
-### Karaoke Glng TV + Karaoke Glng Remote
+### Karaoke GLNG TV + Karaoke GLNG Remote
 
 Fork pribadi dari [khaliefk/karaoke](https://github.com/khaliefk/karaoke) (B.O.K), lisensi MIT, Copyright (c) 2026 Khalief Alwi. Lihat `LICENSE`.
 
 Dua aplikasi Android untuk karaoke di rumah. TV menampilkan video dan suara. HP jadi remote.
 
-- **Karaoke Glng TV**: layar display di TV. Video karaoke tampil fullscreen, suara keluar dari TV. Layar tunggu berisi QR dan kode 6 digit.
-- **Karaoke Glng Remote**: remote di HP. Cari lagu, pilih lagu, antrean, putar, jeda, lanjut, sebelumnya, berikutnya, putar ulang, dan volume. HP tidak memutar suara/video.
+- **Karaoke GLNG TV**: layar display di TV. Video karaoke tampil fullscreen, suara keluar dari TV. Layar tunggu berisi QR dan kode 6 digit.
+- **Karaoke GLNG Remote**: remote di HP. Cari lagu, pilih lagu, antrean, putar, jeda, lanjut, sebelumnya, berikutnya, putar ulang, dan volume. HP tidak memutar suara/video.
 
-## Cara pasang
+## Uji lokal
 
-1. Ambil APK hanya dari repo fork ini (`apks/bok-tv.apk` untuk TV, `apks/bok-remote.apk` untuk HP) atau rilis fork ini.
-2. Izinkan sementara pemasangan dari sumber tidak dikenal untuk file manager/browser yang dipakai, lalu pasang APK-nya.
-3. Sesudah selesai, matikan lagi izin install aplikasi tak dikenal itu.
+1. Gunakan [petunjuk build lokal](docs/build-apk.md). APK di `apks/` dan informasi di `version.json` masih lama.
+2. Setelah build berhasil, pasang `build/uji/karaoke-tv-uji.apk` di TV dan `build/uji/karaoke-remote-uji.apk` di HP. Keduanya bertanda **(Uji)** dan menyimpan data terpisah dari aplikasi lama.
+3. Tutup aplikasi TV lama dan buka pasangan **(Uji)**. Halaman Remote berasal dari APK TV, jadi kedua aplikasi perlu memakai build yang sama.
 
-Catatan: APK yang ada di fork saat ini masih hasil build upstream. Build rilis versi Karaoke Glng dengan keystore sendiri adalah langkah berikutnya; periksa dialog update sebelum menyetujui pemasangan apa pun.
+Gunakan jaringan rumah tepercaya dan lewati pembaruan saat uji lokal.
 
 ## Favorit dan Riwayat
 
@@ -24,10 +24,11 @@ Ketuk ☆ di hasil pencarian, playlist, atau lagu yang sedang diputar untuk meny
 ## Cara pakai
 
 1. HP dan TV harus di WiFi rumah yang sama. TV juga butuh internet untuk video.
-2. Buka **Karaoke Glng TV** di TV. Muncul QR besar dan kode 6 digit.
-3. Buka **Karaoke Glng Remote** di HP, scan QR di TV atau masukkan kode manual.
+2. Buka **Karaoke GLNG TV** di TV. Muncul QR besar dan kode 6 digit.
+3. Buka **Karaoke GLNG Remote** di HP, scan QR di TV atau masukkan IP TV dan kode manual (port boleh ditambah, misalnya `192.168.1.20:8082`).
 4. Cari lagu di HP, ketuk untuk langsung putar atau tombol + untuk antrean.
-5. Kontrol jeda/lanjut/volume dari HP. Kalau koneksi putus, scan ulang QR TV.
+5. TV mempertahankan sesi selama 60 detik setelah mendeteksi HP terakhir terputus. Remote mencoba tersambung otomatis. Setelah memilih **Putus**, ketuk **Sambungkan lagi** untuk kembali. Mic harus dinyalakan ulang. Jika alamat TV berubah atau kode kedaluwarsa, pilih **QR atau kode baru**.
+6. **Kosongkan antrean TV** mempertahankan playlist HP. **Hapus simpanan playlist** meminta konfirmasi dan hanya menghapus playlist HP. **Putar playlist** mengganti antrean TV dengan pilihan di HP.
 
 ## Izin — mana yang opsional
 
