@@ -10,7 +10,7 @@
   var WS_PORT = 8081;
   /* Versi aplikasi — UBAH BARENG android:versionName di kedua
      AndroidManifest.xml (tv + remote) tiap kali rilis baru. */
-  var APP_VERSION = '2.4.0';
+  var APP_VERSION = '2.4.1';
   document.body.classList.add(MODE === 'tv' ? 'mode-tv' : 'mode-phone');
 
   function $(id) { return document.getElementById(id); }
@@ -189,7 +189,11 @@
     }
     if (msg.type === 'hello' && msg.ok) {
       authFailCount = 0;
-      setConn('wait', 'Kode diterima. Menunggu pemutar TV…');
+      /* v2.4.1: hello bisa datang sesudah _status connected.
+         Jangan turunkan hijau jadi kuning; state berikutnya
+         juga selalu mengembalikan hijau. */
+      if (wsOk) setConn('on', 'Terhubung ke TV');
+      else setConn('wait', 'Kode diterima. Menunggu pemutar TV…');
       send({ type: 'get_state' });
       return;
     }
@@ -199,12 +203,12 @@
         wsOk = true;
         $('btnDisconnect').classList.remove('hidden');
         $('btnRescan').classList.add('hidden');
-        setConn(true, 'Terhubung ke TV');
         try {
           var qv = localStorage.getItem('karaokeGlngQuality');
           if (qv) send({ type: 'set_quality', value: qv });
         } catch (e) {}
       }
+      setConn(true, 'Terhubung ke TV');
     }
     onMsg(msg);
   };
@@ -326,7 +330,8 @@
           observeSession(msg.epoch);
           broadcast();
         } else {
-          setConn('wait', 'Kode diterima. Menunggu pemutar TV…');
+          if (wsOk) setConn('on', 'Terhubung ke TV');
+          else setConn('wait', 'Kode diterima. Menunggu pemutar TV…');
           send({ type: 'get_state' });
           heartbeat = setInterval(function () {
             if (socket !== ws) return;
@@ -344,13 +349,13 @@
           wsOk = true;
           $('btnDisconnect').classList.remove('hidden');
           $('btnRescan').classList.add('hidden');
-          setConn(true, 'Terhubung ke TV');
           try {
             var qv = localStorage.getItem('karaokeGlngQuality');
             if (qv) send({ type: 'set_quality', value: qv });
           } catch (e) {}
           if (window.Android && window.Android.connectedPort) window.Android.connectedPort(WS_PORT);
         }
+        setConn(true, 'Terhubung ke TV');
       }
       onMsg(msg);
     };
@@ -1079,18 +1084,29 @@
         broadcast();
         break;
       case 'playlist_play':
-        // Satu perintah mengganti seluruh antrean tanpa timer lintas sesi.
+        /* v2.4.1: Kirim & Putar memindahkan Pilihan ke Antrean TV.
+           Lagu sedang jalan: semua masuk antrean (antrean lama
+           tidak dihapus, lagu jalan tidak dipotong). Belum ada
+           lagu jalan: lagu pertama diputar, sisanya antre. */
         if (!Array.isArray(msg.items) || !msg.items.length) break;
         var seen = Object.create(null);
+        if (current) seen[current.videoId] = true;
+        queue.forEach(function (it) { seen[it.videoId] = true; });
         var tracks = msg.items.filter(function (it) {
           if (!it || typeof it.videoId !== 'string' || !it.videoId || seen[it.videoId]) return false;
           seen[it.videoId] = true;
           return true;
+        }).map(function (it) {
+          return { videoId: it.videoId, title: it.title || '', thumb: it.thumb || '' };
         });
-        if (!tracks.length) break;
-        queue = tracks.slice(1);
-        if (!current || current.videoId !== tracks[0].videoId || !playing) playNow(tracks[0]);
-        else broadcast();
+        if (!tracks.length) { broadcast(); break; }
+        if (current && playing) {
+          queue = queue.concat(tracks).slice(0, 100);
+          broadcast();
+        } else {
+          queue = queue.concat(tracks.slice(1)).slice(0, 100);
+          playNow(tracks[0]);
+        }
         prefetchNext();
         break;
       case 'set_quality':
@@ -1406,28 +1422,20 @@
   }
 
   var pendingAdds = Object.create(null);
-  /* v2.4.0 satu sumber kebenaran: TV terhubung -> lagu langsung
-     masuk Antrean TV saja, TIDAK diduplikasi ke Pilihan HP.
-     Pilihan hanya penampung saat TV belum terhubung / sebelum
-     dikirim lewat "Kirim & Putar". */
+  /* v2.4.1 alur pilihan pengguna: "+" selalu masuk Pilihan belum
+     dikirim dulu, TIDAK langsung Antrean TV. Baru "Kirim & Putar"
+     memindahkannya ke Antrean TV lalu Pilihan kosong. */
   function addSong(it) {
-    if (!wsOk) {
-      var added = addToSavedPlaylist(it);
-      renderPlaylist();
-      return added ? 'Disimpan di Pilihan HP. TV belum terhubung.' : 'Lagu sudah ada di Pilihan HP.';
-    }
     if (lastState && lastState.current && lastState.current.videoId === it.videoId) {
       return 'Lagu sedang diputar di TV.';
     }
-    if (liveQueue.some(function (v) { return v.videoId === it.videoId; })) return 'Lagu sudah ada di antrean TV.';
-    if (pendingAdds[it.videoId] > Date.now()) return 'Menunggu jawaban TV.';
-    if (!send({ type: 'queue_add', videoId: it.videoId, title: it.title, thumb: it.thumb })) {
-      return 'Gagal mengirim lagu ke TV. Periksa koneksi.';
+    if (liveQueue.some(function (v) { return v.videoId === it.videoId; })) {
+      return 'Lagu sudah ada di antrean TV.';
     }
-    pendingAdds[it.videoId] = Date.now() + 3000;
-    removeFromSavedPlaylist(it.videoId);
+    var added = addToSavedPlaylist(it);
     renderPlaylist();
-    return 'Masuk antrean TV: ' + it.title;
+    return added ? 'Masuk Pilihan belum dikirim: ' + it.title
+                 : 'Lagu sudah ada di Pilihan.';
   }
 
   function clearSavedPlaylist() {
@@ -1525,7 +1533,15 @@
     var list = $('queueList');
     $('queueCount').textContent = savedPlaylist.length;
     var tabCount = $('tabPlaylistCount');
-    if (tabCount) tabCount.textContent = savedPlaylist.length;
+    if (tabCount) {
+      /* v2.4.1: angka tab = isi tab sebenarnya (Antrean TV +
+         Pilihan, dedupe videoId), bukan Pilihan saja. */
+      var ids = Object.create(null), total = 0;
+      liveQueue.concat(savedPlaylist).forEach(function (it) {
+        if (it && it.videoId && !ids[it.videoId]) { ids[it.videoId] = true; total++; }
+      });
+      tabCount.textContent = total;
+    }
     list.innerHTML = '';
     if (!savedPlaylist.length) {
       var empty = document.createElement('div');

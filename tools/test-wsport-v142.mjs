@@ -144,6 +144,10 @@ async function main() {
   check('kuning menunggu state TV setelah hello', p1.el('connDot').className === 'conn-dot wait' && p1.ws().sent.at(-1).type === 'get_state');
   p1.msg({type:'state',queue:[]});
   check('terhubung setelah state', p1.el('connDot').className === 'conn-dot on');
+  p1.msg({type:'hello',ok:true});
+  check('hello sesudah terhubung tidak menurunkan hijau', p1.el('connDot').className === 'conn-dot on');
+  p1.msg({type:'state',queue:[]});
+  check('state berikutnya tetap hijau', p1.el('connDot').className === 'conn-dot on');
   p1.el('btnMic').onclick();
   p1.sandbox.__micState('on');
   p1.ws().close();
