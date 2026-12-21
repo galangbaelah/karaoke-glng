@@ -282,9 +282,12 @@ public class MainActivity extends Activity {
         layar dan tidak terlihat sama sekali. */
     private View buildNativeWaitView() {
         LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.HORIZONTAL);
+        /* v2.3.0: samakan dengan layar tunggu web (satu kolom
+           tengah, navy gelap) supaya transisi native->web tidak
+           melompat kegedean/geser seperti di video pengguna. */
+        layout.setOrientation(LinearLayout.VERTICAL);
         layout.setGravity(Gravity.CENTER);
-        layout.setBackgroundResource(R.drawable.bg_glng);
+        layout.setBackgroundColor(Color.parseColor("#040B21"));
         int pad = dp(32);
         layout.setPadding(pad, pad, pad, pad);
 
@@ -292,12 +295,12 @@ public class MainActivity extends Activity {
         left.setOrientation(LinearLayout.VERTICAL);
         left.setGravity(Gravity.CENTER);
         layout.addView(left, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.drawable.hero_mic);
         logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        left.addView(logo, new LinearLayout.LayoutParams(dp(240), dp(134)));
+        left.addView(logo, new LinearLayout.LayoutParams(dp(160), dp(90)));
 
         TextView title = new TextView(this);
         title.setText("KARAOKE GLNG TV");
@@ -385,8 +388,8 @@ public class MainActivity extends Activity {
         left.addView(statusText, stLp);
 
         int qrSize = (int) Math.min(
-                getResources().getDisplayMetrics().heightPixels * 0.78,
-                getResources().getDisplayMetrics().widthPixels * 0.38);
+                getResources().getDisplayMetrics().heightPixels * 0.42,
+                getResources().getDisplayMetrics().widthPixels * 0.30);
         qrImage = new ImageView(this);
         GradientDrawable qrCard = new GradientDrawable();
         qrCard.setShape(GradientDrawable.RECTANGLE);
@@ -399,7 +402,7 @@ public class MainActivity extends Activity {
         qrImage.setPadding(qrPad, qrPad, qrPad, qrPad);
         qrImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
         LinearLayout.LayoutParams qrLp = new LinearLayout.LayoutParams(qrSize, qrSize);
-        qrLp.leftMargin = dp(40);
+        qrLp.topMargin = dp(18);
         layout.addView(qrImage, qrLp);
 
         return layout;

@@ -9,18 +9,13 @@ Dua aplikasi Android untuk karaoke di rumah. TV menampilkan video dan suara. HP 
 - **Karaoke GLNG TV**: layar display di TV. Video karaoke tampil fullscreen, suara keluar dari TV. Layar tunggu berisi QR dan kode 6 digit.
 - **Karaoke GLNG Remote**: remote di HP. Cari lagu, pilih lagu, antrean, putar, jeda, lanjut, sebelumnya, berikutnya, putar ulang, dan volume. HP tidak memutar suara/video.
 
-## Pasang
+## Uji lokal
 
-Versi rilis saat ini **v2.2.1 (221)**. APK rilis ada di `apks/` dan `version.json` menunjuk ke file yang sama:
+1. Gunakan [petunjuk build lokal](docs/build-apk.md). APK di `apks/` dan informasi di `version.json` sinkron dengan rilis v2.3.0 (230).
+2. Setelah build berhasil, pasang `build/uji/karaoke-tv-uji.apk` di TV dan `build/uji/karaoke-remote-uji.apk` di HP. Keduanya bertanda **(Uji)** dan menyimpan data terpisah dari aplikasi lama.
+3. Tutup aplikasi TV lama dan buka pasangan **(Uji)**. Halaman Remote berasal dari APK TV, jadi kedua aplikasi perlu memakai build yang sama.
 
-- `apks/bok-tv.apk` — Karaoke GLNG TV, 1.201.855 byte, SHA-256 `539552155dde38683010a29432046a9d3d5a9e7288e2f32d5859e57b0798026d`.
-- `apks/bok-remote.apk` — Karaoke GLNG Remote, 653.502 byte, SHA-256 `5636f6bc8880ab2fa98ed28dd525dce11b957fe26b9c96ac5ff719fb554f5d7b`.
-
-Pasang APK TV di TV dan APK Remote di HP. Keduanya bertanda tangan keystore rilis yang sama dengan versi sebelumnya, jadi bisa menimpa instalasi lama tanpa menghapus data.
-
-File `apks/karaoke-tv-debug.apk` dan `apks/karaoke-remote-debug.apk` adalah build debug lama yang masih disimpan sebagai arsip; jangan dipasang untuk pemakaian.
-
-Untuk build sendiri dari source, gunakan [petunjuk build lokal](docs/build-apk.md). Build uji bertanda **(Uji)** menyimpan data terpisah dari aplikasi rilis. Halaman Remote berasal dari APK TV, jadi kedua aplikasi perlu memakai build yang sama. Gunakan jaringan rumah tepercaya dan lewati pembaruan saat uji lokal.
+Gunakan jaringan rumah tepercaya dan lewati pembaruan saat uji lokal.
 
 ## Favorit dan Riwayat
 
@@ -32,7 +27,7 @@ Ketuk ☆ di hasil pencarian, playlist, atau lagu yang sedang diputar untuk meny
 2. Buka **Karaoke GLNG TV** di TV. Muncul QR besar dan kode 6 digit.
 3. Buka **Karaoke GLNG Remote** di HP, scan QR di TV atau masukkan IP TV dan kode manual (port boleh ditambah, misalnya `192.168.1.20:8082`).
 4. Cari lagu di HP, ketuk untuk langsung putar atau tombol + untuk antrean.
-5. TV mempertahankan sesi selama 60 detik setelah mendeteksi HP terakhir terputus. Remote mencoba tersambung otomatis. Setelah memilih **Putus**, ketuk **Sambungkan lagi** untuk kembali. Mic harus dinyalakan ulang. Jika alamat TV berubah atau kode kedaluwarsa, pilih **QR atau kode baru**.
+5. HP putus sementara tidak menghapus lagu/antrean TV; token sesi berlaku 12 jam dan tahan restart proses TV. Remote mencoba tersambung otomatis. Setelah memilih **Putus**, ketuk **Sambungkan lagi** untuk kembali. Mic harus dinyalakan ulang. Jika alamat TV berubah atau kode kedaluwarsa, pilih **QR atau kode baru**.
 6. **Kosongkan antrean TV** mempertahankan playlist HP. **Hapus simpanan playlist** meminta konfirmasi dan hanya menghapus playlist HP. **Putar playlist** mengganti antrean TV dengan pilihan di HP.
 
 ## Izin — mana yang opsional
@@ -60,7 +55,7 @@ Ketuk ☆ di hasil pencarian, playlist, atau lagu yang sedang diputar untuk meny
 
 ## Update
 
-Update checker menunjuk `version.json` di fork `galangbaelah/karaoke-glng`, bukan upstream. Isinya sinkron dengan rilis v2.2.1 (221): field `tv` dan `remote` menunjuk `apks/bok-tv.apk` dan `apks/bok-remote.apk` di branch `main`. Tetap periksa dialog update sebelum memasang.
+Update checker versi ini menunjuk `version.json` dan APK di fork `galangbaelah/karaoke-glng`, bukan upstream. Tetap periksa dialog update sebelum memasang.
 
 ## Lisensi
 
