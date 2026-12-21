@@ -10,7 +10,7 @@
   var WS_PORT = 8081;
   /* Versi aplikasi — UBAH BARENG android:versionName di kedua
      AndroidManifest.xml (tv + remote) tiap kali rilis baru. */
-  var APP_VERSION = '2.2.0';
+  var APP_VERSION = '2.3.0';
   document.body.classList.add(MODE === 'tv' ? 'mode-tv' : 'mode-phone');
 
   function $(id) { return document.getElementById(id); }
@@ -136,6 +136,54 @@
   function sessionSet(t) {
     try { if (t) localStorage.setItem('glng-session-' + location.hostname, t); } catch (e) {}
   }
+  /* v2.3.0: jalur native (Remote Android). WebView ditidurkan
+     saat layar mati, jadi koneksi dipegang KeepAliveService.
+     Browser biasa tanpa bridge tetap jalur WebSocket web. */
+  function nativeBridge() {
+    if (MODE !== 'phone') return null;
+    try {
+      if (window.Android && window.Android.nativeSend) return window.Android;
+    } catch (e) {}
+    return null;
+  }
+  window.__nativeWsEvent = function (raw) {
+    var msg;
+    try { msg = JSON.parse(raw); } catch (e) { return; }
+    if (!msg || !msg.type || manualDisconnect) return;
+    if (msg.type === '_closed') {
+      wsOk = false;
+      resetMic();
+      $('btnRescan').classList.remove('hidden');
+      $('btnDisconnect').classList.add('hidden');
+      if (msg.code === 4001) {
+        setConn(false, 'Kode tidak cocok atau kedaluwarsa. Scan QR / masukkan kode baru dari TV.');
+      } else {
+        setConn(false, 'Koneksi putus. Menghubungkan ulang…');
+      }
+      renderPlaylist();
+      return;
+    }
+    if (msg.type === 'hello' && msg.ok) {
+      authFailCount = 0;
+      setConn(false, 'Kode diterima. Menunggu pemutar TV…');
+      send({ type: 'get_state' });
+      return;
+    }
+    if (msg.type === 'state') {
+      lastStateAt = Date.now();
+      if (!wsOk) {
+        wsOk = true;
+        $('btnDisconnect').classList.remove('hidden');
+        $('btnRescan').classList.add('hidden');
+        setConn(true, 'Terhubung ke TV');
+        try {
+          var qv = localStorage.getItem('karaokeGlngQuality');
+          if (qv) send({ type: 'set_quality', value: qv });
+        } catch (e) {}
+      }
+    }
+    onMsg(msg);
+  };
   function startHeartbeat() {
     stopHeartbeat();
     lastPongAt = Date.now();
@@ -288,6 +336,16 @@
 
   // Selalu baca port saat menyambung, juga saat WebView TV mulai atau retry.
   function connectWithWsPort() {
+    var nb = nativeBridge();
+    if (nb) {
+      if (manualDisconnect) return;
+      try { nb.nativeReconnect(); } catch (e) {}
+      try {
+        var snap = nb.nativeGetState && nb.nativeGetState();
+        if (snap) window.__nativeWsEvent(snap);
+      } catch (e) {}
+      return;
+    }
     if (authFailed || manualDisconnect || ws || checkingPort) return;
     clearTimeout(retryTimer);
     retryTimer = null;
@@ -308,6 +366,8 @@
     retryTimer = null;
     wsOk = false;
     resetMic();
+    var nb = nativeBridge();
+    if (nb) { try { nb.nativeDisconnect(); } catch (e) {} }
     try { if (ws) ws.close(); } catch (e) {}
     setConn(false, 'Terputus. Sambungkan kembali dalam 60 detik untuk melanjutkan sesi.');
     $('btnDisconnect').classList.add('hidden');
@@ -317,6 +377,11 @@
   }
 
   function send(obj) {
+    var nb = nativeBridge();
+    if (nb) {
+      if (!wsOk && obj.type !== 'auth' && obj.type !== 'get_state' && obj.type !== 'sync' && obj.type !== 'ping') return false;
+      try { return !!nb.nativeSend(JSON.stringify(obj)); } catch (e) { return false; }
+    }
     if (!ws || ws.readyState !== 1) return false;
     if (!wsOk && obj.type !== 'auth' && obj.type !== 'get_state' && obj.type !== 'sync') return false;
     try { ws.send(JSON.stringify(obj)); return true; } catch (e) { return false; }

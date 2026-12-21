@@ -38,6 +38,22 @@ public class KeepAliveService extends Service {
     private static final String CHANNEL_ID = "karaoke-keepalive";
     private static final int NOTIF_ID = 1;
 
+    /* v2.3.0: koneksi native ke TV dimiliki service ini, bukan
+       WebView, supaya tetap hidup saat layar HP mati. */
+    private static RemoteConnection connection;
+
+    public static synchronized RemoteConnection connection(Context ctx) {
+        if (connection == null) connection = new RemoteConnection(ctx);
+        return connection;
+    }
+    public static void connectTv(Context ctx, String ip, int httpPort, String code) {
+        start(ctx);
+        connection(ctx).connect(ip, httpPort, code);
+    }
+    public static void disconnectTv(Context ctx) {
+        if (connection != null) connection.disconnect();
+    }
+
     private PowerManager.WakeLock wakeLock;
     private android.net.wifi.WifiManager.WifiLock wifiLock;
 
@@ -99,6 +115,7 @@ public class KeepAliveService extends Service {
 
     @Override
     public void onDestroy() {
+        if (connection != null) connection.disconnect();
         try { stopForeground(true); } catch (Exception ignored) {}
         if (wakeLock != null && wakeLock.isHeld()) {
             try { wakeLock.release(); } catch (Exception ignored) {}

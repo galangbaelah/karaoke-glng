@@ -75,6 +75,8 @@ public class MainActivity extends Activity {
     /* v1.3.9: port aktual TV. Server TV bisa pindah port kalau 8080/8081
        kepakai; QR membawa port HTTP-nya, /api/info membawa port WS-nya. */
     private int tvWsPort;
+    private int tvHttpPort;
+    private volatile boolean uiForeground = false;
     private int pairingAttempt;
     private boolean pendingMic;
     private int micGeneration;
@@ -180,7 +182,9 @@ public class MainActivity extends Activity {
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request,
                                         WebResourceError error) {
-                if (request.isForMainFrame()) {
+                if (request.isForMainFrame() && tvHttpPort <= 0) {
+                    /* v2.3.0: sesudah pernah tersambung, error muat
+                       WebView tidak boleh mematikan koneksi native. */
                     showScanView("Tidak bisa terhubung ke TV. "
                             + "Pastikan HP dan TV di WiFi yang sama, lalu scan ulang.");
                 }
@@ -322,6 +326,11 @@ public class MainActivity extends Activity {
                             showScanView("TV tidak ditemukan. Periksa Wi-Fi dan IP, atau masukkan IP:port sesuai layar TV.");
                             return;
                         }
+                        tvHttpPort = port;
+                        tvWsPort = port + 1;
+                        /* v2.3.0: koneksi kontrol native mulai sekarang,
+                           WebView tinggal UI. */
+                        KeepAliveService.connectTv(MainActivity.this, ip, port, code);
                         webView.loadUrl("http://" + ip + ":" + port + "/?mode=phone&code=" + code);
                     }
                 });
@@ -627,6 +636,44 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        uiForeground = true;
+        RemoteConnection conn = KeepAliveService.connection(this);
+        conn.setListener(new RemoteConnection.Listener() {
+            @Override public void onMessage(String json) { pushNativeEvent(json); }
+            @Override public void onClosed(int code, String reason) {
+                pushNativeEvent("{\"type\":\"_closed\",\"code\":" + code
+                        + ",\"reason\":" + JSONObject.quote(reason) + "}");
+            }
+        });
+        String snap = conn.getStateSnapshot();
+        if (snap != null && snap.length() > 0) pushNativeEvent(snap);
+    }
+
+    @Override
+    protected void onPause() {
+        uiForeground = false;
+        KeepAliveService.connection(this).setListener(null);
+        super.onPause();
+    }
+
+    /** Teruskan event native ke UI; hanya saat foreground. */
+    private void pushNativeEvent(final String json) {
+        if (!uiForeground || json == null) return;
+        runOnUiThread(new Runnable() {
+            @Override public void run() {
+                if (!uiForeground || webView == null) return;
+                try {
+                    webView.evaluateJavascript(
+                            "window.__nativeWsEvent && window.__nativeWsEvent("
+                                    + JSONObject.quote(json) + ")", null);
+                } catch (Exception ignored) {}
+            }
+        });
+    }
+
+    @Override
     public void onBackPressed() {
         if (webView.getVisibility() == View.VISIBLE && webView.canGoBack()) {
             webView.goBack();
@@ -840,11 +887,35 @@ public class MainActivity extends Activity {
             });
         }
 
+        /* v2.3.0 bridge koneksi native. */
+        @JavascriptInterface
+        public boolean nativeSend(String json) {
+            return KeepAliveService.connection(MainActivity.this).send(json);
+        }
+
+        @JavascriptInterface
+        public String nativeGetState() {
+            return KeepAliveService.connection(MainActivity.this).getStateSnapshot();
+        }
+
+        @JavascriptInterface
+        public void nativeReconnect() {
+            if (tvIp != null && tvHttpPort > 0) {
+                KeepAliveService.connectTv(MainActivity.this, tvIp, tvHttpPort, pairCode);
+            }
+        }
+
+        @JavascriptInterface
+        public void nativeDisconnect() {
+            KeepAliveService.disconnectTv(MainActivity.this);
+        }
+
         @JavascriptInterface
         public void rescan() {
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
+                    KeepAliveService.disconnectTv(MainActivity.this);
                     webView.loadUrl("about:blank");
                     showScanView("Scan QR pairing atau masukkan IP dan kode dari TV.");
                 }

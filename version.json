@@ -1,7 +1,7 @@
 {
-  "code": 221,
-  "notes": "v2.2.1: pairing stabil, HP putus sementara tidak menghapus lagu/antrean, token sesi tahan restart TV, heartbeat dan WifiLock/WakeLock.",
+  "code": 230,
+  "notes": "v2.3.0: koneksi Remote native tetap hidup saat layar HP mati, splash TV rapi.",
   "remote": "https://raw.githubusercontent.com/galangbaelah/karaoke-glng/main/apks/bok-remote.apk",
   "tv": "https://raw.githubusercontent.com/galangbaelah/karaoke-glng/main/apks/bok-tv.apk",
-  "version": "2.2.1"
+  "version": "2.3.0"
 }
