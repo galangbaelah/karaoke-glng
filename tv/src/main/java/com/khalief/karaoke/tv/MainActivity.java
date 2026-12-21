@@ -8,9 +8,9 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -87,9 +87,6 @@ public class MainActivity extends Activity {
         return "http://127.0.0.1:" + httpPort() + "/api/info";
     }
 
-    private static String qrUrl() {
-        return "http://127.0.0.1:" + httpPort() + "/qr.png";
-    }
     private static final int POLL_INTERVAL_MS = 1000;
     private static final int FAIL_AFTER = 10;   // ~10 detik tanpa jawaban server
     private static final int MAX_RETRIES = 10;
@@ -106,7 +103,7 @@ public class MainActivity extends Activity {
     private volatile boolean destroyed;
     private volatile boolean webLoaded;
     private volatile boolean webReady;
-    private String lastCode = "";
+    private volatile String lastQrKey = "";
     private Bitmap lastQr;
     private long updateDownloadId = -1;
     private long installLaunchedId = -1;
@@ -169,12 +166,6 @@ public class MainActivity extends Activity {
         });
 
         Intent svc = new Intent(this, KaraokeService.class);
-        /* v1.4.2: kalau service sudah jalan dari sebelum activity ini
-           dibuat (mis. habis update, atau activity sempat ditutup
-           sementara service foreground tetap hidup), minta service
-           mulai bersih dengan server baru. Jangan pakai server lama
-           yang mungkin nyangkut di port cadangan. */
-        if (KaraokeService.running) svc.setAction(KaraokeService.ACTION_RESTART);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             startForegroundService(svc);
         } else {
@@ -284,84 +275,104 @@ public class MainActivity extends Activity {
         startInfoPoller();
     }
 
-    /** Layar tunggu native: judul, QR, kode pairing, hitung mundur, IP. */
+    /** Layar tunggu native: judul, QR, kode pairing, hitung mundur, IP.
+        v2.1.0: dua kolom (kiri logo/judul/kode, kanan QR besar).
+        Layout vertikal lama meluber keluar layar TV 720p: logo 190dp +
+        QR + chip kode tidak muat, sehingga kode pairing jatuh di bawah
+        layar dan tidak terlihat sama sekali. */
     private View buildNativeWaitView() {
         LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setOrientation(LinearLayout.HORIZONTAL);
         layout.setGravity(Gravity.CENTER);
-        layout.setBackgroundColor(Color.parseColor("#0D0D0D"));
-        int pad = dp(24);
+        layout.setBackgroundResource(R.drawable.bg_glng);
+        int pad = dp(32);
         layout.setPadding(pad, pad, pad, pad);
 
+        LinearLayout left = new LinearLayout(this);
+        left.setOrientation(LinearLayout.VERTICAL);
+        left.setGravity(Gravity.CENTER);
+        layout.addView(left, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.hero_mic);
+        logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        left.addView(logo, new LinearLayout.LayoutParams(dp(240), dp(134)));
+
         TextView title = new TextView(this);
-        title.setText("B.O.K - Best Of Karaoke");
+        title.setText("KARAOKE GLNG TV");
         title.setTextColor(Color.WHITE);
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 36);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD_ITALIC));
         title.setGravity(Gravity.CENTER);
-        layout.addView(title, new LinearLayout.LayoutParams(
+        left.addView(title, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         TextView sub = new TextView(this);
-        sub.setText("Scan QR dari HP untuk mulai");
-        sub.setTextColor(Color.parseColor("#AAAAAA"));
+        sub.setText("Scan QR dari HP untuk mulai bernyanyi");
+        sub.setTextColor(Color.parseColor("#BCD7FF"));
         sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
         sub.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         subLp.topMargin = dp(8);
-        layout.addView(sub, subLp);
+        left.addView(sub, subLp);
 
-        int qrSize = (int) (Math.min(
-                getResources().getDisplayMetrics().widthPixels,
-                getResources().getDisplayMetrics().heightPixels) * 0.42);
-        qrImage = new ImageView(this);
-        qrImage.setBackgroundColor(Color.WHITE);
-        int qrPad = dp(12);
-        qrImage.setPadding(qrPad, qrPad, qrPad, qrPad);
-        qrImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        LinearLayout.LayoutParams qrLp = new LinearLayout.LayoutParams(qrSize, qrSize);
-        qrLp.topMargin = dp(24);
-        layout.addView(qrImage, qrLp);
+        TextView codeLabel = new TextView(this);
+        codeLabel.setText("atau masukkan kode ini di HP:");
+        codeLabel.setTextColor(Color.parseColor("#8FB3E8"));
+        codeLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        codeLabel.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams clLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        clLp.topMargin = dp(14);
+        left.addView(codeLabel, clLp);
 
         codeText = new TextView(this);
         codeText.setText(". . . . . .");
-        codeText.setTextColor(Color.WHITE);
+        codeText.setTextColor(Color.parseColor("#7DD3FC"));
         codeText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 48);
-        codeText.setTypeface(Typeface.MONOSPACE);
+        codeText.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         codeText.setGravity(Gravity.CENTER);
+        GradientDrawable codeChip = new GradientDrawable();
+        codeChip.setShape(GradientDrawable.RECTANGLE);
+        codeChip.setColor(Color.parseColor("#0D2147"));
+        codeChip.setCornerRadius(dp(999));
+        codeChip.setStroke(dp(1), Color.parseColor("#33549B"));
+        codeText.setBackground(codeChip);
+        codeText.setPadding(dp(40), dp(10), dp(40), dp(10));
         LinearLayout.LayoutParams codeLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        codeLp.topMargin = dp(16);
-        layout.addView(codeText, codeLp);
+        codeLp.topMargin = dp(10);
+        left.addView(codeText, codeLp);
 
         countdownText = new TextView(this);
-        countdownText.setTextColor(Color.parseColor("#E8B64C"));
+        countdownText.setTextColor(Color.parseColor("#38BDF8"));
         countdownText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
         countdownText.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams cdLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        cdLp.topMargin = dp(8);
-        layout.addView(countdownText, cdLp);
+        cdLp.topMargin = dp(12);
+        left.addView(countdownText, cdLp);
 
         ipText = new TextView(this);
-        ipText.setTextColor(Color.parseColor("#AAAAAA"));
+        ipText.setTextColor(Color.parseColor("#8FB3E8"));
         ipText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
         ipText.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams ipLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        ipLp.topMargin = dp(8);
-        layout.addView(ipText, ipLp);
+        ipLp.topMargin = dp(6);
+        left.addView(ipText, ipLp);
 
         TextView version = new TextView(this);
         version.setText("v" + getAppVersionName());
-        version.setTextColor(Color.parseColor("#888888"));
+        version.setTextColor(Color.parseColor("#52719E"));
         version.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         version.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams vLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        vLp.topMargin = dp(16);
-        layout.addView(version, vLp);
+        vLp.topMargin = dp(10);
+        left.addView(version, vLp);
 
         statusText = new TextView(this);
         statusText.setTextColor(Color.parseColor("#FF6B6B"));
@@ -370,8 +381,26 @@ public class MainActivity extends Activity {
         statusText.setVisibility(View.GONE);
         LinearLayout.LayoutParams stLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        stLp.topMargin = dp(16);
-        layout.addView(statusText, stLp);
+        stLp.topMargin = dp(12);
+        left.addView(statusText, stLp);
+
+        int qrSize = (int) Math.min(
+                getResources().getDisplayMetrics().heightPixels * 0.78,
+                getResources().getDisplayMetrics().widthPixels * 0.38);
+        qrImage = new ImageView(this);
+        GradientDrawable qrCard = new GradientDrawable();
+        qrCard.setShape(GradientDrawable.RECTANGLE);
+        qrCard.setColor(Color.WHITE);
+        qrCard.setCornerRadius(dp(24));
+        qrCard.setStroke(dp(3), Color.parseColor("#9333EA"));
+        qrImage.setBackground(qrCard);
+        qrImage.setElevation(dp(8));
+        int qrPad = dp(14);
+        qrImage.setPadding(qrPad, qrPad, qrPad, qrPad);
+        qrImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        LinearLayout.LayoutParams qrLp = new LinearLayout.LayoutParams(qrSize, qrSize);
+        qrLp.leftMargin = dp(40);
+        layout.addView(qrImage, qrLp);
 
         return layout;
     }
@@ -388,36 +417,70 @@ public class MainActivity extends Activity {
             public void run() {
                 int fails = 0;
                 while (!destroyed) {
-                    String body = httpGet(infoUrl());
-                    if (body != null) {
+                    /* v2.1.0: baca state pairing langsung dari server
+                       (statis), bukan fetch HTTP ke diri sendiri. Di
+                       TV/emulator lambat fetch /api/info timeout terus
+                       (800ms) sehingga QR+kode tidak pernah tampil
+                       walau server sehat. HTTP hanya cadangan. */
+                    String code = KaraokeServer.currentCode;
+                    String ip = KaraokeServer.currentIp;
+                    boolean connected = KaraokeServer.currentPhoneConnected;
+                    int expires = -1;
+                    if (code != null && code.length() > 0 && !connected) {
+                        long left = KaraokeServer.CODE_ROTATION_MS
+                                - (System.currentTimeMillis() - KaraokeServer.currentCodeChangedAt);
+                        expires = (int) Math.max(0, left / 1000);
+                    }
+                    if (code == null || code.length() == 0) {
+                        String body = httpGet(infoUrl());
+                        if (body != null) {
+                            try {
+                                JSONObject info = new JSONObject(body);
+                                code = info.optString("code", "");
+                                ip = info.optString("ip", "");
+                                connected = info.optBoolean("phoneConnected", false);
+                                expires = info.optInt("codeExpiresIn", -1);
+                            } catch (Exception e) {
+                                code = "";
+                            }
+                        }
+                    }
+                    if (code != null && code.length() > 0) {
                         fails = 0;
-                        try {
-                            JSONObject info = new JSONObject(body);
-                            final String code = info.optString("code", "");
-                            final String ip = info.optString("ip", "");
-                            final boolean connected = info.optBoolean("phoneConnected", false);
-                            final int expires = info.optInt("codeExpiresIn", -1);
-                            final boolean codeChanged = !code.equals(lastCode);
-                            if (codeChanged) lastCode = code;
-                            final Bitmap qr = codeChanged ? httpGetBitmap(qrUrl()) : null;
+                        final String fCode = code;
+                        final String fIp = ip == null ? "" : ip;
+                        final boolean fConnected = connected;
+                        final int fExpires = expires;
+                        /* QR digambar lokal; digambar ulang tiap kode/IP/
+                           port berubah atau QR belum berhasil tampil. */
+                        final String qrKey = fCode + "|" + fIp + "|" + httpPort();
+                        Bitmap qr = null;
+                        if (!qrKey.equals(lastQrKey)) {
+                            try {
+                                String url = "http://" + (fIp.length() > 0 ? fIp : "127.0.0.1")
+                                        + ":" + httpPort() + "/?mode=phone&code=" + fCode;
+                                qr = QrCode.makeBitmap(url, 512);
+                                lastQrKey = qrKey;
+                            } catch (Exception e) {
+                                qr = null; // dicoba lagi putaran berikutnya
+                            }
+                        }
+                        final Bitmap qrFinal = qr;
+                        mainHandler.post(new Runnable() {
+                            @Override public void run() {
+                                if (!destroyed) applyInfo(fCode, fIp, fConnected, fExpires, qrFinal);
+                            }
+                        });
+                        if (!webLoaded && KaraokeService.httpPort > 0) {
+                            webLoaded = true;
                             mainHandler.post(new Runnable() {
                                 @Override public void run() {
-                                    if (!destroyed) applyInfo(code, ip, connected, expires, qr);
+                                    if (!destroyed) {
+                                        retries = 0;
+                                        webView.loadUrl(tvUrl());
+                                    }
                                 }
                             });
-                            if (!webLoaded) {
-                                webLoaded = true;
-                                mainHandler.post(new Runnable() {
-                                    @Override public void run() {
-                                        if (!destroyed) {
-                                            retries = 0;
-                                            webView.loadUrl(tvUrl());
-                                        }
-                                    }
-                                });
-                            }
-                        } catch (Exception e) {
-                            // JSON rusak: lewati putaran ini
                         }
                     } else {
                         fails++;
@@ -450,6 +513,14 @@ public class MainActivity extends Activity {
     /** Terapkan hasil /api/info ke layar tunggu native (jalan di UI thread). */
     private void applyInfo(String code, String ip, boolean connected, int expires, Bitmap qr) {
         if (statusText != null) statusText.setVisibility(View.GONE);
+        boolean offline = "127.0.0.1".equals(ip);
+        qrImage.setVisibility(offline ? View.INVISIBLE : View.VISIBLE);
+        codeText.setVisibility(offline ? View.INVISIBLE : View.VISIBLE);
+        if (offline) {
+            ipText.setText("Sambungkan TV ke jaringan yang sama dengan HP.");
+            countdownText.setText("");
+            return;
+        }
         if (codeText != null && code.length() > 0) {
             // Spasi antar digit, sama seperti halaman web.
             StringBuilder sb = new StringBuilder();
@@ -472,7 +543,7 @@ public class MainActivity extends Activity {
         if (countdownText != null) {
             if (connected) countdownText.setText("HP terhubung - QR dijeda");
             else if (expires >= 0) countdownText.setText("QR baru dalam " + expires + " dtk");
-            else countdownText.setText("");
+            else countdownText.setText("Menunggu HP tersambung kembali");
         }
     }
 
@@ -619,8 +690,8 @@ public class MainActivity extends Activity {
         HttpURLConnection c = null;
         try {
             c = (HttpURLConnection) new URL(url).openConnection();
-            c.setConnectTimeout(800);
-            c.setReadTimeout(800);
+            c.setConnectTimeout(3000);
+            c.setReadTimeout(3000);
             c.setRequestMethod("GET");
             if (c.getResponseCode() != 200) return null;
             InputStream in = c.getInputStream();
@@ -636,21 +707,6 @@ public class MainActivity extends Activity {
         }
     }
 
-    private static Bitmap httpGetBitmap(String url) {
-        HttpURLConnection c = null;
-        try {
-            c = (HttpURLConnection) new URL(url).openConnection();
-            c.setConnectTimeout(1500);
-            c.setReadTimeout(1500);
-            c.setRequestMethod("GET");
-            if (c.getResponseCode() != 200) return null;
-            return BitmapFactory.decodeStream(c.getInputStream());
-        } catch (IOException e) {
-            return null;
-        } finally {
-            if (c != null) c.disconnect();
-        }
-    }
 
     /** Keluar bersih: matikan service server lalu tutup activity. */
     private void exitApp() {
@@ -1102,7 +1158,7 @@ public class MainActivity extends Activity {
             DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
             if (dm == null) return;
             DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
-            req.setTitle("B.O.K update");
+            req.setTitle("Karaoke GLNG update");
             req.setDescription("Mengunduh update...");
             req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
             req.setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, "karaoke-update.apk");

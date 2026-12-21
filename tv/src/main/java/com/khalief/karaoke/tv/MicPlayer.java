@@ -23,7 +23,7 @@ public class MicPlayer implements KaraokeServer.MicListener {
     private static final int SAMPLE_RATE = 16000;   // harus sama dengan MicStreamer HP
     private static final int FRAME_BYTES = 320;     // 10ms, PCM 16-bit mono 16kHz
 
-    private final LinkedBlockingQueue<byte[]> queue = new LinkedBlockingQueue<>(64);
+    private final LinkedBlockingQueue<byte[]> queue = new LinkedBlockingQueue<>(8);
     private volatile boolean destroyed;
     private final Thread playThread;
     private AudioTrack track; // hanya disentuh thread playback + stopTrack
@@ -42,9 +42,11 @@ public class MicPlayer implements KaraokeServer.MicListener {
         if (destroyed) return;
         byte[] copy = new byte[length];
         System.arraycopy(data, 0, copy, 0, length);
-        /* Antrean penuh: buang frame terbaru. Lebih baik sedetik putus
-           daripada delay menumpuk makin jauh dari suara asli. */
-        queue.offer(copy);
+        // Saat macet utamakan suara terbaru. 8 frame penuh = 80 ms sebelum AudioTrack.
+        if (!queue.offer(copy)) {
+            queue.poll();
+            queue.offer(copy);
+        }
     }
 
     @Override

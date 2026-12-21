@@ -63,23 +63,66 @@ public class KaraokeServer {
 
     private static long rotationMs() {
         try {
-            return Long.parseLong(System.getProperty("karaoke.code.rotationMs", "30000"));
+            return Long.parseLong(System.getProperty("karaoke.code.rotationMs", "120000"));
         } catch (Exception e) {
             return 30000;
         }
     }
 
     public static String newCode() {
-        return String.format("%06d", 100000 + new java.security.SecureRandom().nextInt(900000));
+        return Integer.toString(100000 + new java.security.SecureRandom().nextInt(900000));
     }
 
-    private final String ip;
+    private volatile String ip;
+    public interface IpProvider { String currentIp(); }
+    private volatile IpProvider ipProvider;
+    public void setIpProvider(IpProvider provider) { ipProvider = provider; }
     private volatile String code;
+
+    /* v2.1.0: cermin statis state pairing untuk layar tunggu native.
+       Layar native TIDAK boleh bergantung fetch HTTP /api/info ke
+       server sendiri: di TV/emulator lambat fetch itu timeout terus
+       dan QR+kode tidak pernah tampil walau server sehat. */
+    public static volatile String currentCode = "";
+    public static volatile String currentIp = "";
+    public static volatile int currentHttpPort = -1;
+    public static volatile boolean currentPhoneConnected = false;
+    public static volatile long currentCodeChangedAt = 0;
     private volatile String prevCode;
     private volatile long prevCodeUntil;
     private volatile long codeChangedAt;
-    private final java.util.concurrent.atomic.AtomicInteger phoneCount =
-            new java.util.concurrent.atomic.AtomicInteger(0);
+    /* Sesi pairing (v2.0.8): sesudah auth kode berhasil, HP menerima
+       token sesi acak berlaku 12 jam. Reconnect memakai token ini,
+       BUKAN kode 6 digit yang berotasi 120 dtk + grace 120 dtk.
+       Dulu reconnect lewat ~4 menit ditolak 4001 permanen: pairing
+       terasa cuma kuat 5 menitan. */
+    static final long SESSION_TTL_MS = 12L * 60 * 60 * 1000;
+    private final ConcurrentHashMap<String, Long> sessions = new ConcurrentHashMap<>();
+
+    String issueSession() {
+        byte[] b = new byte[24];
+        new java.security.SecureRandom().nextBytes(b);
+        StringBuilder sb = new StringBuilder();
+        for (byte x : b) sb.append(String.format("%02x", x));
+        String token = sb.toString();
+        sessions.put(token, System.currentTimeMillis() + SESSION_TTL_MS);
+        return token;
+    }
+
+    boolean checkSession(String token) {
+        if (token == null || token.length() < 32) return false;
+        Long until = sessions.get(token);
+        if (until == null) return false;
+        if (System.currentTimeMillis() > until) { sessions.remove(token); return false; }
+        sessions.put(token, System.currentTimeMillis() + SESSION_TTL_MS); // geser kedaluwarsa
+        return true;
+    }
+
+    // Hanya koneksi kontrol dihitung. Soket audio tidak memperpanjang sesi.
+    private int phoneCount;
+    private long reconnectUntil;
+    private int sessionEpoch;
+    private long nextIpCheck;
     private final java.util.concurrent.ScheduledExecutorService rotator;
     private final AssetProvider assets;
     private final QrProvider qr;
@@ -91,6 +134,9 @@ public class KaraokeServer {
     public KaraokeServer(String ip, String code, AssetProvider assets, QrProvider qr) {
         this.ip = ip;
         this.code = code;
+        currentCode = code;
+        currentIp = ip;
+        currentCodeChangedAt = System.currentTimeMillis();
         this.assets = assets;
         this.qr = qr;
         this.codeChangedAt = System.currentTimeMillis();
@@ -139,6 +185,9 @@ public class KaraokeServer {
             ws = w;
             httpPort = hp;
             wsPort = wp;
+            currentHttpPort = hp;
+            currentCode = code;
+            currentIp = ip;
             return httpPort;
         }
         if (last != null) throw last;
@@ -152,7 +201,9 @@ public class KaraokeServer {
     private static boolean portFree(int port) {
         ServerSocket s = null;
         try {
-            s = new ServerSocket(port);
+            s = new ServerSocket();
+            s.setReuseAddress(true);
+            s.bind(new InetSocketAddress(port));
             return true;
         } catch (IOException e) {
             return false;
@@ -172,26 +223,24 @@ public class KaraokeServer {
     public String getCode() { return code; }
     public String getIp() { return ip; }
 
-    public boolean isPhoneConnected() { return phoneCount.get() > 0; }
+    public synchronized boolean isPhoneConnected() { return phoneCount > 0; }
 
     /** Sisa detik sampai kode diganti; -1 kalau rotasi dijeda (HP terhubung). */
-    public int getCodeExpiresIn() {
-        if (phoneCount.get() > 0) return -1;
+    public synchronized int getCodeExpiresIn() {
+        if (phoneCount > 0 || reconnectUntil > 0) return -1;
         long left = CODE_ROTATION_MS - (System.currentTimeMillis() - codeChangedAt);
         return (int) Math.max(0, left / 1000);
     }
 
     /** Kode yang diterima saat auth: kode aktif, atau kode lama yang masih
         dalam masa tenggang (HP yang scan tepat sebelum rotasi tetap bisa masuk). */
-    public boolean checkCode(String got) {
+    public synchronized boolean checkCode(String got) {
         if (got == null) return false;
         if (got.equals(code)) return true;
         return prevCode != null && got.equals(prevCode)
                 && System.currentTimeMillis() < prevCodeUntil;
     }
 
-    /** Ganti kode sekarang (dipanggil timer saat idle, dan langsung saat
-        HP terakhir putus supaya QR baru langsung tersedia). */
     /* Batas percobaan auth per alamat IP: 5x gagal berturut-turut
        mengunci IP itu 60 detik. Tanpa ini perangkat iseng di WiFi yang
        sama bisa menebak kode 6 digit tanpa henti. */
@@ -249,30 +298,57 @@ public class KaraokeServer {
     public synchronized void rotateCodeNow() {
         prevCode = code;
         prevCodeUntil = System.currentTimeMillis() + CODE_GRACE_MS;
-        code = newCode();
+        do { code = newCode(); } while (code.equals(prevCode));
         codeChangedAt = System.currentTimeMillis();
+        currentCode = code;
+        currentCodeChangedAt = codeChangedAt;
     }
 
     private void rotationTick() {
         try {
-            if (phoneCount.get() == 0
-                    && System.currentTimeMillis() - codeChangedAt >= CODE_ROTATION_MS) {
-                rotateCodeNow();
+            long now = System.currentTimeMillis();
+            IpProvider provider = ipProvider;
+            if (provider != null && now >= nextIpCheck) {
+                nextIpCheck = now + 3000;
+                String current = provider.currentIp();
+                ip = current == null ? "127.0.0.1" : current;
             }
+            expireSession(System.currentTimeMillis());
         } catch (Exception ignored) {}
     }
 
-    void phoneConnected() {
-        phoneCount.incrementAndGet();
+    synchronized void expireSession(long now) {
+        if (phoneCount > 0) return;
+        if (reconnectUntil != 0) {
+            if (now < reconnectUntil) return;
+            reconnectUntil = 0;
+            rotateCodeNow();
+            prevCode = null;
+            sessionEpoch++;
+            if (ws != null) ws.sendToTv("{\"type\":\"peer_left\",\"epoch\":" + sessionEpoch + "}");
+        } else if (now - codeChangedAt >= CODE_ROTATION_MS) {
+            rotateCodeNow();
+        }
     }
 
-    void phoneDisconnected() {
-        if (phoneCount.decrementAndGet() <= 0) {
-            phoneCount.set(0);
-            /* HP terakhir putus: sesi selesai, QR baru langsung,
-               dan TV balik ke menu awal */
-            rotateCodeNow();
-            ws.sendToTv("{\"type\":\"peer_left\"}");
+    synchronized boolean join(String got, boolean mic, String sess) {
+        expireSession(System.currentTimeMillis());
+        if ((!checkCode(got) && !checkSession(sess)) || (mic && phoneCount == 0)) return false;
+        if (!mic) {
+            // QR yang dipindai persis saat rotasi tetap berlaku untuk sesi ini.
+            if (got != null && got.equals(prevCode)) prevCodeUntil = Long.MAX_VALUE;
+            phoneCount++;
+            reconnectUntil = 0;
+            currentPhoneConnected = true;
+            if (phoneCount == 1 && ws != null) ws.sendToTv("{\"type\":\"peer_joined\"}");
+        }
+        return true;
+    }
+
+    synchronized void phoneDisconnected() {
+        if (phoneCount > 0 && --phoneCount == 0) {
+            reconnectUntil = System.currentTimeMillis() + CODE_GRACE_MS;
+            currentPhoneConnected = false;
         }
     }
 
@@ -285,11 +361,13 @@ public class KaraokeServer {
         hanya disertakan untuk pemanggil dari TV itu sendiri (loopback):
         kode itu rahasia yang hanya boleh terlihat di layar TV. Klien di
         jaringan lokal cuma menerima port WS dan status koneksi. */
-    public String infoJson(boolean includeCode) {
+    public synchronized String infoJson(boolean includeCode) {
         int wp = wsPort > 0 ? wsPort : WS_PORT;
         StringBuilder b = new StringBuilder("{");
         if (includeCode) {
-            b.append("\"code\":\"").append(code).append("\",\"ip\":\"").append(ip).append("\",");
+            b.append("\"code\":\"").append(code).append("\",\"ip\":\"").append(ip).append("\",")
+                    .append("\"epoch\":").append(sessionEpoch).append(",")
+                    .append("\"reconnectIn\":").append(Math.max(0, (reconnectUntil - System.currentTimeMillis() + 999) / 1000)).append(",");
         }
         b.append("\"wsPort\":").append(wp)
                 .append(",\"phoneConnected\":").append(isPhoneConnected())
@@ -361,9 +439,6 @@ public class KaraokeServer {
                     return newFixedLengthResponse(Response.Status.INTERNAL_ERROR,
                             "text/plain", "qr error: " + e.getMessage());
                 }
-            }
-            if (uri.equals("/qris-donasi.jpg")) {
-                return serveAsset("qris-donasi.jpg", "image/jpeg");
             }
             if (uri.equals("/api/info")) {
                 return newFixedLengthResponse(Response.Status.OK,
@@ -511,6 +586,9 @@ public class KaraokeServer {
         KaraokeWsServer(InetSocketAddress addr, KaraokeServer parent) {
             super(addr);
             this.parent = parent;
+            // Seperti NanoHTTPD, izinkan restart segera setelah koneksi masuk TIME_WAIT.
+            setReuseAddr(true);
+            setConnectionLostTimeout(10);
         }
 
         /** Kirim pesan ke semua halaman TV yang sudah auth. */
@@ -536,10 +614,13 @@ public class KaraokeServer {
         }
 
         @Override
-        public void onClose(WebSocket conn, int code, String reason, boolean remote) {
-            String role = roles.get(conn);
+        public synchronized void onClose(WebSocket conn, int code, String reason, boolean remote) {
+            forget(conn);
+        }
+
+        private void forget(WebSocket conn) {
+            String role = roles.remove(conn);
             authed.remove(conn);
-            roles.remove(conn);
             /* Koneksi mic putus (HP mati / stream dimatikan): matikan
                pemutaran mic di TV + hilangkan indikator di layar TV.
                v1.3.1: hanya kalau tidak ada lagi koneksi mic lain -
@@ -554,11 +635,15 @@ public class KaraokeServer {
             }
             if ("phone".equals(role)) {
                 parent.phoneDisconnected();
+                if (!parent.isPhoneConnected()) {
+                    for (WebSocket mic : micConns) mic.close(4000, "controller disconnected");
+                }
             }
         }
 
         @Override
-        public void onMessage(WebSocket conn, String message) {
+        public synchronized void onMessage(WebSocket conn, String message) {
+            if (!conn.isOpen()) return;
             if (!authed.contains(conn)) {
                 String type = jsonField(message, "type");
                 if (!"auth".equals(type)) {
@@ -576,22 +661,31 @@ public class KaraokeServer {
                         conn.close(4001, "tv role is local only");
                         return;
                     }
-                    authed.add(conn);
-                    roles.put(conn, "tv");
-                    conn.send("{\"type\":\"hello\",\"ok\":true}");
+                    synchronized (parent) {
+                        authed.add(conn);
+                        roles.put(conn, "tv");
+                        conn.send("{\"type\":\"hello\",\"ok\":true,\"epoch\":" + parent.sessionEpoch + "}");
+                    }
                     return;
                 }
                 if ("phone".equals(role)) {
-                    if (parent.authBlocked(remoteIp)) {
+                    String got = jsonField(message, "code");
+                    String sess = jsonField(message, "session");
+                    /* v2.0.9: token sesi valid tidak boleh ikut terblokir
+                       rate-limit kode. Dulu authBlocked dicek duluan, jadi
+                       HP yang sudah pairing bisa ditolak 4001 dan client
+                       berhenti reconnect permanen. */
+                    if (!parent.checkSession(sess) && parent.authBlocked(remoteIp)) {
                         conn.close(4001, "too many attempts");
                         return;
                     }
-                    String got = jsonField(message, "code");
-                    if (parent.checkCode(got)) {
+                    boolean mic = Boolean.TRUE.equals(jsonBool(message, "mic"));
+                    if (parent.join(got, mic, sess)) {
                         parent.authSucceeded(remoteIp);
                         authed.add(conn);
-                        roles.put(conn, "phone");
-                        if (Boolean.TRUE.equals(jsonBool(message, "mic"))) {
+                        roles.put(conn, mic ? "mic" : "phone");
+                        if (mic) {
+                            micConns.add(conn);
                             /* Hanya satu HP dalam satu sesi: koneksi mic
                                lama yang masih tercatat (mis. soket
                                setengah mati) dibuang supaya tidak
@@ -602,10 +696,9 @@ public class KaraokeServer {
                                     catch (Exception ignored) {}
                                 }
                             }
-                            micConns.add(conn);
                         }
-                        parent.phoneConnected();
-                        conn.send("{\"type\":\"hello\",\"ok\":true}");
+                        String token = parent.checkSession(sess) ? sess : parent.issueSession();
+                        conn.send("{\"type\":\"hello\",\"ok\":true,\"epoch\":" + parent.sessionEpoch + ",\"session\":\"" + token + "\"}");
                     } else {
                         parent.authFailed(remoteIp);
                         conn.close(4001, "bad code");
@@ -613,6 +706,13 @@ public class KaraokeServer {
                     return;
                 }
                 conn.close(4001, "bad auth");
+                return;
+            }
+            /* Heartbeat (v2.0.8): ping klien dijawab pong, tidak di-relay.
+               Menjaga NAT/WiFi tidak membunuh soket idle dan HP bisa
+               mendeteksi koneksi setengah mati lalu reconnect. */
+            if ("ping".equals(jsonField(message, "type"))) {
+                try { conn.send("{\"type\":\"pong\"}"); } catch (Exception ignored) {}
                 return;
             }
             /* Mic HP on/off: beri tahu sisi native TV (putar/berhenti
@@ -647,7 +747,7 @@ public class KaraokeServer {
         @Override
         public void onMessage(WebSocket conn, ByteBuffer bytes) {
             if (!authed.contains(conn)) return;
-            if (!"phone".equals(roles.get(conn))) return;
+            if (!"mic".equals(roles.get(conn)) || !parent.isPhoneConnected()) return;
             if (!micConns.contains(conn)) return; // hanya koneksi mic
             MicListener l = parent.micListener;
             if (l == null) return;
@@ -664,20 +764,9 @@ public class KaraokeServer {
                 startError = ex;
                 return;
             }
-            // koneksi bermasalah: bersihkan dari daftar. v1.3.1: kalau
-            // yang rusak itu koneksi mic, beri tahu TV seperti onClose
-            // (dulu cuma dihapus diam-diam, mic bisa nyangkut jalan).
-            if (conn != null) {
-                authed.remove(conn);
-                roles.remove(conn);
-                if (micConns.remove(conn) && micConns.isEmpty()) {
-                    MicListener l = parent.micListener;
-                    if (l != null) {
-                        try { l.onMicState(false); } catch (Exception ignored) {}
-                    }
-                    sendToTv("{\"type\":\"mic\",\"on\":false}");
-                }
-            }
+            // onClose dapat menyusul. Menghapus peran dua kali tidak mengurangi jumlah HP lagi.
+            synchronized (this) { forget(conn); }
+            conn.close();
         }
 
         @Override

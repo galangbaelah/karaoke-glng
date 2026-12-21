@@ -10,8 +10,7 @@
 //  1. Info bilang WS 8083 -> WebSocket dibuka ke 8083, bukan 8081.
 //  2. Fetch /api/info gagal -> fallback pakai port HTTP + 1.
 //  3. Port normal (HTTP 8080, WS 8081) -> tetap connect ke 8081.
-//  4. Mode TV tidak berubah: WS pertama ke 8081, lalu polling
-//     /api/info membetulkan port untuk reconnect berikutnya.
+//  4. TV dan HP wajib mendapat port yang benar sejak koneksi pertama.
 // Jalankan: node tools/test-wsport-v142.mjs
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -51,7 +50,8 @@ function makeEl(id) {
     },
     addEventListener: (t, fn) => { (el._listeners[t] = el._listeners[t] || []).push(fn); },
     appendChild: (c) => { el.children.push(c); return c; },
-    focus: () => {},
+    focus: () => {}, remove: () => {},
+    setAttribute() {},
     getBoundingClientRect: () => ({ left: 0, width: 100 }),
   };
   let html = '';
@@ -67,6 +67,8 @@ function makeDocument() {
   const body = makeEl('body');
   return {
     body,
+    head: makeEl('head'),
+    querySelector: () => null,
     getElementById: (id) => {
       if (!byId.has(id)) byId.set(id, makeEl(id));
       return byId.get(id);
@@ -86,10 +88,11 @@ function boot(opts) {
   class FakeWS {
     constructor(url) { this.url = url; this.sent = []; this.readyState = 1; wsInstances.push(this); }
     send(s) { this.sent.push(JSON.parse(s)); }
-    close() { if (this.onclose) this.onclose({}); }
+    close() { this.readyState = 3; if (this.onclose) this.onclose({}); }
   }
   const search = opts.mode === 'tv' ? '?mode=tv' : '?mode=phone&code=123456';
   const sandbox = {
+    Android: {setMicOn(on) { mic.push(on); }},
     console, JSON, Math, Date,
     setTimeout, clearTimeout, setInterval, clearInterval,
     URLSearchParams, AbortController, Promise,
@@ -112,7 +115,9 @@ function boot(opts) {
   vm.runInContext(code, sandbox, { filename: 'app.js' });
   const el = (id) => doc.getElementById(id);
   const ws = () => wsInstances[wsInstances.length - 1];
-  return { doc, el, ws, wsInstances, storage };
+  const mic = [];
+  const msg = obj => ws().onmessage({data:JSON.stringify(obj)});
+  return { doc, el, ws, wsInstances, storage, msg, mic, sandbox };
 }
 
 async function main() {
@@ -134,14 +139,44 @@ async function main() {
   await sleep(80);
   check('WS ke port 8081', p3.ws() && p3.ws().url === 'ws://192.168.1.5:8081', p3.ws() && p3.ws().url);
 
-  console.log('== skenario 4: mode TV tidak berubah ==');
+  check('belum terhubung saat auth dikirim', p1.el('connDot').className === 'conn-dot off');
+  p1.msg({type:'hello',ok:true});
+  check('menunggu state TV setelah hello', p1.el('connDot').className === 'conn-dot off' && p1.ws().sent.at(-1).type === 'get_state');
+  p1.msg({type:'state',queue:[]});
+  check('terhubung setelah state', p1.el('connDot').className === 'conn-dot on');
+  p1.el('btnMic').onclick();
+  p1.sandbox.__micState('on');
+  p1.ws().close();
+  check('putus mematikan mic', JSON.stringify(p1.mic) === '[true,false]' && p1.el('btnMic').disabled);
+  p1.sandbox.__micState('on');
+  check('callback ON terlambat tidak menghidupkan mic', p1.el('btnMic').textContent.includes('OFF'));
+  console.log('== skenario 4: mode TV langsung menggunakan port yang benar ==');
   const p4 = boot({ mode: 'tv', httpPort: 8082, wsPort: 8083 });
-  check('WS pertama TV ke 8081 (default lama)', p4.ws() && p4.ws().url === 'ws://192.168.1.5:8081', p4.ws() && p4.ws().url);
+  await sleep(80);
+  check('WS pertama TV ke 8083', p4.ws()?.url === 'ws://192.168.1.5:8083', p4.ws()?.url);
   p4.ws().onopen();
-  await sleep(80); // polling /api/info pertama selesai, WS_PORT jadi 8083
-  p4.ws().close(); // putus biasa -> reconnect 2 detik lagi pakai port baru
+  p4.msg({type:'hello',ok:true});
+  const playlist = {type:'playlist_play',items:['A','B','C','B'].map(videoId => ({videoId, title:videoId}))};
+  p4.msg(playlist);
+  p4.msg(playlist);
+  p4.msg({type:'queue_add',videoId:'B'});
+  const snap = () => p4.ws().sent.at(-1);
+  check('TV dedupe: A + B,C walau kirim ulang', snap().current.videoId === 'A' && snap().queue.map(it=>it.videoId).join() === 'B,C');
+  p4.msg({type:'queue_remove',videoId:'C'});
+  check('hapus per ID tidak salah posisi', snap().queue.map(it=>it.videoId).join() === 'B');
+  p4.ws().close();
   await sleep(2200);
-  check('reconnect TV pakai WS 8083 dari polling', p4.wsInstances.length === 2 && p4.ws().url === 'ws://192.168.1.5:8083', p4.wsInstances.map((w) => w.url));
+  check('reconnect TV pakai WS 8083', p4.wsInstances.length === 2 && p4.ws().url === 'ws://192.168.1.5:8083', p4.wsInstances.map((w) => w.url));
+  p4.ws().onopen();
+  p4.msg({type:'hello',ok:true});
+  check('TV tetap memegang A + B walau polling phoneConnected=false', snap().current?.videoId === 'A' && snap().queue[0]?.videoId === 'B');
+  p1.ws().onopen();
+  p1.msg({type:'hello',ok:true});
+  p1.msg(snap());
+  p1.el('btnMic').onclick();
+  check('mic ON pada ketukan pertama sesudah reconnect', p1.mic.at(-1) === true);
+  p1.ws().onclose({code:4001, reason:'too many attempts'});
+  check('pesan tunggu berbeda dari kode salah', p1.el('connMsg').textContent.includes('60 detik'));
 
   console.log('\n' + pass + ' lolos, ' + fail + ' gagal');
   process.exit(fail ? 1 : 0);

@@ -157,19 +157,17 @@ public class MicStreamer {
                 if (gen == generation && !wasLive) notifyState(wantStop ? "off" : "error");
                 return;
             }
-            myWs.send("{\"type\":\"mic\",\"on\":true}");
-            session = startRecorder(gen, myWs);
+            session = startRecorder(gen);
             if (session == null) {
                 if (gen == generation && !wasLive) notifyState("error");
                 return;
             }
+            if (gen != generation || wantStop) return;
+            myWs.send("{\"type\":\"mic\",\"on\":true}");
             wasLive = true;
             notifyState("on");
-            /* Jaga juga kondisi soket (isOpen), bukan cuma flag close:
-               soket yang mati diam-diam tidak boleh menggantung loop. */
-            while (gen == generation && !wantStop && !myWs.closed && myWs.isOpen()) {
-                try { Thread.sleep(100); } catch (InterruptedException e) { break; }
-            }
+            // Satu pemilik recorder. Gagal baca juga menutup WS dan memadamkan indikator.
+            recordLoop(session, myWs, gen);
         } catch (Exception e) {
             if (gen == generation && !wasLive) notifyState("error");
         } finally {
@@ -186,7 +184,7 @@ public class MicStreamer {
         }
     }
 
-    private MicSession startRecorder(final int gen, final MicWsClient ws) {
+    private MicSession startRecorder(final int gen) {
         MicSession s = new MicSession();
         try {
             int minBuf = AudioRecord.getMinBufferSize(SAMPLE_RATE,
@@ -211,13 +209,18 @@ public class MicStreamer {
                     if (s.ns != null) s.ns.setEnabled(true);
                 }
             } catch (Exception ignored) {}
-            s.recorder.startRecording();
-            currentRecorder = s.recorder;
-            final MicSession session = s;
-            Thread t = new Thread(new Runnable() {
-                @Override public void run() { recordLoop(session, ws, gen); }
-            }, "mic-record");
-            t.start();
+            synchronized (this) {
+                if (gen != generation || wantStop) {
+                    releaseSession(s);
+                    return null;
+                }
+                s.recorder.startRecording();
+                if (s.recorder.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
+                    releaseSession(s);
+                    return null;
+                }
+                currentRecorder = s.recorder;
+            }
             return s;
         } catch (SecurityException e) {
             // izin mic dicabut di tengah jalan
@@ -229,34 +232,15 @@ public class MicStreamer {
         }
     }
 
-    private void recordLoop(MicSession s, MicWsClient ws, final int gen) {
+    private void recordLoop(MicSession s, MicWsClient ws, int gen) {
         short[] pcm = new short[FRAME_SAMPLES];
-        try {
-            while (gen == generation && !wantStop) {
-                int n;
-                try {
-                    n = s.recorder.read(pcm, 0, FRAME_SAMPLES);
-                } catch (Exception e) {
-                    break;
-                }
-                if (n <= 0) {
-                    if (n < 0) break; // ERROR_INVALID_OPERATION / ERROR_BAD_VALUE
-                    continue;
-                }
-                if (ws == null || !ws.isOpen()) break;
-                /* Array baru tiap frame: jangan pakai buffer bersama yang
-                   bisa ditimpa sebelum soket sempat mengirimnya. */
-                byte[] bytes = new byte[n * 2];
-                ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
-                        .asShortBuffer().put(pcm, 0, n);
-                try {
-                    ws.send(bytes);
-                } catch (Exception e) {
-                    break;
-                }
-            }
-        } finally {
-            releaseSession(s);
+        while (gen == generation && !wantStop && !ws.closed && ws.isOpen()) {
+            int n = s.recorder.read(pcm, 0, FRAME_SAMPLES);
+            if (n < 0 || gen != generation || wantStop) break;
+            if (n == 0 || ws.hasBufferedData()) continue;
+            byte[] bytes = new byte[n * 2];
+            ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().put(pcm, 0, n);
+            ws.send(bytes);
         }
     }
 
@@ -287,6 +271,7 @@ public class MicStreamer {
         @Override
         public void onClose(int code, String reason, boolean remote) {
             closed = true;
+            if (currentWs == this) stopCurrentRecorder();
         }
 
         @Override

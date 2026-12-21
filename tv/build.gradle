@@ -8,8 +8,8 @@ android {
         applicationId 'com.khalief.karaoke.tv'
         minSdk 24
         targetSdk 34
-        versionCode 200
-        versionName '2.0.0'
+        versionCode 209
+        versionName '2.0.9'
     }
 
     // Signing rilis hanya dari environment/keystore lokal pemilik.

@@ -9,7 +9,6 @@ import android.os.Build;
 import android.os.IBinder;
 
 import java.io.InputStream;
-import java.security.SecureRandom;
 
 /**
  * Foreground service: menjalankan server HTTP + WebSocket selama TV app hidup,
@@ -26,41 +25,34 @@ public class KaraokeService extends Service {
     public static volatile int httpPort = -1;
     public static volatile String lastError = null;
 
-    /** v1.4.2: true selama service hidup. MainActivity membaca ini:
-        kalau sudah true saat activity dibuat, service jalan dari
-        sebelum activity ini (mis. habis update / activity sempat
-        ditutup) dan servernya harus dimulai bersih. */
-    public static volatile boolean running = false;
-    public static final String ACTION_RESTART = "restart";
-
     private volatile KaraokeServer server;
     private MicPlayer micPlayer;
-    private String code;
-    private String ip;
-    /* v1.4.2: thread retry + provider disimpan supaya onDestroy bisa
-       mematikan retry dan onStartCommand bisa restart server. */
     private volatile Thread retryThread;
     private volatile boolean destroyed = false;
-    private KaraokeServer.AssetProvider serverAssets;
-    private KaraokeServer.QrProvider serverQr;
 
-    @Override
-    public void onCreate() {
-        super.onCreate();
-        running = true;
-        destroyed = false;
-        code = String.format("%06d", 100000 + new SecureRandom().nextInt(900000));
-        ip = NetworkUtil.getLocalIpAddress(this);
-        if (ip == null) ip = "127.0.0.1";
-
+    /** Promosi foreground segera; builder tanpa channel di Android 7
+        (Notification.Builder(context, channel) baru ada di API 26). */
+    private void promoteForeground() {
         createChannel();
-        Notification notif = new Notification.Builder(this, CHANNEL_ID)
-                .setContentTitle("Karaoke for TV berjalan")
+        Notification.Builder builder;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            builder = new Notification.Builder(this, CHANNEL_ID);
+        } else {
+            builder = new Notification.Builder(this);
+        }
+        Notification notif = builder.setContentTitle("Karaoke GLNG TV berjalan")
                 .setContentText("Buka HP, scan QR di TV untuk mulai karaoke")
                 .setSmallIcon(android.R.drawable.ic_media_play)
                 .setOngoing(true)
                 .build();
         startForeground(NOTIF_ID, notif);
+    }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        promoteForeground();
+        destroyed = false;
 
         KaraokeServer.AssetProvider assets = new KaraokeServer.AssetProvider() {
             @Override
@@ -69,15 +61,23 @@ public class KaraokeService extends Service {
             }
         };
         KaraokeServer.QrProvider qr = new KaraokeServer.QrProvider() {
+            private String cachedUrl;
+            private byte[] cachedPng;
+
             @Override
-            public byte[] getQrPng() throws Exception {
-                /* QR selalu digambar ulang dari URL terbaru: kode pairing
-                   berotasi, jadi cache lama akan menampilkan kode kadaluarsa */
-                return QrCode.makePng(server.controllerUrl(), 512);
+            public synchronized byte[] getQrPng() throws Exception {
+                /* v2.1.0: cache per URL controller. Kode berotasi tiap
+                   120 dtk, jadi cache hanya dipakai selama URL sama;
+                   menggambar ulang tiap request /qr.png di TV lambat
+                   membuat QR kosong putih karena timeout. */
+                String url = server.controllerUrl();
+                if (cachedPng == null || !url.equals(cachedUrl)) {
+                    cachedPng = QrCode.makePng(url, 384);
+                    cachedUrl = url;
+                }
+                return cachedPng;
             }
         };
-        serverAssets = assets;
-        serverQr = qr;
 
         server = null;
         /* Mic HP (v1.3.0): suara mentah dari HP diputar via AudioTrack
@@ -104,18 +104,22 @@ public class KaraokeService extends Service {
                        server itu lalu menahan port 8080/8081 sehingga
                        server baru jatuh ke port cadangan. */
                     if (destroyed) return;
-                    KaraokeServer s = new KaraokeServer(ip, code, assets, qr);
+                    String ip = NetworkUtil.getLocalIpAddress(KaraokeService.this);
+                    KaraokeServer s = new KaraokeServer(ip == null ? "127.0.0.1" : ip,
+                            KaraokeServer.newCode(), assets, qr);
+                    s.setIpProvider(() -> NetworkUtil.getLocalIpAddress(KaraokeService.this));
                     s.setMicListener(micPlayer);
                     server = s;
                     try {
-                        httpPort = s.start();
-                        lastError = null;
+                        int port = s.start();
                         /* Service sempat dimatikan saat start jalan:
                            matikan lagi server yang barusan nyala. */
                         if (destroyed) {
                             try { s.stop(); } catch (Exception ignored) {}
                             return;
                         }
+                        lastError = null;
+                        httpPort = port;
                         return;
                     } catch (Exception e) {
                         lastError = shortReason(e);
@@ -143,32 +147,16 @@ public class KaraokeService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        /* v1.4.2: MainActivity dibuka lagi di atas service yang sudah
-           jalan: mulai bersih dengan server baru. Kode pairing SAMA
-           dipertahankan supaya HP yang sedang terhubung bisa sambung
-           ulang otomatis tanpa scan ulang. */
-        if (intent != null && ACTION_RESTART.equals(intent.getAction())) {
-            restartServer();
-        }
+        promoteForeground();
+        // Activity baru memakai server yang sama agar HP tidak kehilangan koneksi.
         return START_STICKY;
-    }
-
-    /** Matikan server lama lalu nyalakan lagi yang baru di port bebas.
-        Dipanggil dari onStartCommand saat MainActivity minta restart. */
-    private void restartServer() {
-        if (destroyed) return;
-        if (server != null) {
-            try { server.stop(); } catch (Exception ignored) {}
-            server = null;
-        }
-        startServerWithRetry(serverAssets, serverQr);
     }
 
     @Override
     public void onDestroy() {
         destroyed = true;
         if (retryThread != null) retryThread.interrupt();
-        running = false;
+        httpPort = -1;
         if (micPlayer != null) {
             micPlayer.destroy();
             micPlayer = null;

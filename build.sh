@@ -3,8 +3,8 @@
 # Gradle tidak bisa jalan di VM ini: sandbox memblokir koneksi TCP antar
 # proses Java, dan daemon Gradle butuh koneksi itu. Pipeline di sini
 # memakai tool Android langsung: aapt2 -> javac -> d8 -> zipalign -> apksigner.
-set -e
-KARAOKE="${KARAOKE_DIR:-$HOME/workspace/karaoke}"
+set -eu
+KARAOKE="${KARAOKE_DIR:-$(cd "$(dirname "$0")" && pwd)}"
 SDK="${ANDROID_SDK_ROOT:-$HOME/.local/android-sdk}"
 JDK="${JAVA_HOME:-$HOME/.local/jdk17}"
 AAPT2="$SDK/build-tools/34.0.0/aapt2"
@@ -20,12 +20,22 @@ RELEASE_ALIAS="${RELEASE_ALIAS:-karaoke-glng}"
 # REQUIRE_RELEASE=1: gagal keras bila keystore rilis tidak ada,
 # supaya APK rilis tidak diam-diam tertandatangani debug key.
 REQUIRE_RELEASE="${REQUIRE_RELEASE:-0}"
-KEYSTORE="$KARAOKE/debug.keystore"
 LIBS="$KARAOKE/libs"
 export PATH="$JDK/bin:$PATH"
-mkdir -p "$KARAOKE/apks"
+OUT="$KARAOKE/build/uji"
+KEYSTORE="$KARAOKE/debug.keystore"
+if [ "$REQUIRE_RELEASE" = 1 ]; then
+    if [ ! -f "$RELEASE_KEYSTORE" ] || [ ! -f "$RELEASE_PASS_FILE" ]; then
+        echo "Keystore atau password rilis tidak ditemukan." >&2
+        exit 1
+    fi
+    OUT="$KARAOKE/apks"
+fi
+mkdir -p "$OUT" "$KARAOKE/build"
+STAGE=$(mktemp -d "$KARAOKE/build/apk.XXXXXXXX")
+trap 'rm -rf -- "$STAGE"' EXIT
 
-if [ ! -f "$KEYSTORE" ]; then
+if [ "$REQUIRE_RELEASE" != 1 ] && [ ! -f "$KEYSTORE" ]; then
     "$JDK/bin/keytool" -genkeypair -keystore "$KEYSTORE" -alias androiddebugkey \
         -keyalg RSA -keysize 2048 -validity 10000 \
         -storepass android -keypass android \
@@ -36,17 +46,32 @@ fi
 build_app() {
     local app="$1"; shift
     local src="$KARAOKE/$app/src/main"
-    local work="$KARAOKE/build-$app"
-    rm -rf "$work"
+    local work="$STAGE/$app"
+    local apk="bok-$app.apk"
+    local -a variant=()
     mkdir -p "$work/gen" "$work/classes" "$work/dex"
+    for asset in index.html app.js style.css; do
+        cmp "$KARAOKE/web/$asset" "$src/assets/$asset" || {
+            echo "Aset $app tidak sinkron dengan web/$asset" >&2
+            exit 1
+        }
+    done
+    local res="$src/res"
+    if [ "$REQUIRE_RELEASE" != 1 ]; then
+        apk="karaoke-$app-uji.apk"
+        variant=(--rename-manifest-package "com.khalief.karaoke.$app.uji")
+        cp -R "$res" "$work/res"
+        res="$work/res"
+        sed -i '/name="app_name"/s|</string>| (Uji)</string>|' "$res/values/strings.xml"
+    fi
 
     echo "=== $app: aapt2 compile ==="
-    "$AAPT2" compile --dir "$src/res" -o "$work/compiled.zip"
+    "$AAPT2" compile --dir "$res" -o "$work/compiled.zip"
 
     echo "=== $app: aapt2 link ==="
     "$AAPT2" link -o "$work/app-unsigned.apk" --manifest "$src/AndroidManifest.xml" \
         -I "$ANDROID_JAR" -A "$src/assets" --java "$work/gen" --auto-add-overlay \
-        -R "$work/compiled.zip"
+        "${variant[@]}" -R "$work/compiled.zip"
 
     echo "=== $app: javac ==="
     local cp="$ANDROID_JAR"
@@ -58,26 +83,24 @@ build_app() {
 
     echo "=== $app: d8 ==="
     (cd "$work/classes" && "$JDK/bin/jar" cf ../classes.jar .)
-    "$D8" --release --output "$work/dex" --lib "$ANDROID_JAR" "$work/classes.jar" "$@"
+    "$D8" --release --min-api 24 --output "$work/dex" --lib "$ANDROID_JAR" "$work/classes.jar" "$@"
 
     echo "=== $app: tambah dex, zipalign, sign ==="
     (cd "$work/dex" && zip -q ../app-unsigned.apk classes*.dex)
     "$ZIPALIGN" -f 4 "$work/app-unsigned.apk" "$work/app-aligned.apk"
-    if [ -f "$RELEASE_KEYSTORE" ] && [ -f "$RELEASE_PASS_FILE" ]; then
+    if [ "$REQUIRE_RELEASE" = 1 ]; then
         "$APKSIGNER" sign --ks "$RELEASE_KEYSTORE" --ks-key-alias "$RELEASE_ALIAS" \
             --ks-pass "file:$RELEASE_PASS_FILE" --key-pass "file:$RELEASE_PASS_FILE" \
-            --out "$KARAOKE/apks/bok-$app.apk" "$work/app-aligned.apk"
-    elif [ "$REQUIRE_RELEASE" = "1" ]; then
-        echo "ERROR: REQUIRE_RELEASE=1 tapi keystore rilis/password tidak ditemukan." >&2
-        echo "Buat keystore sendiri (lihat docs/build-apk.md), jangan commit keystore/password." >&2
-        exit 1
+            --out "$STAGE/$apk" "$work/app-aligned.apk"
     else
-        echo "PERINGATAN: build debug, bukan rilis Karaoke Glng." >&2
+        echo "PERINGATAN: build debug, bukan rilis Karaoke GLNG." >&2
         "$APKSIGNER" sign --ks "$KEYSTORE" --ks-pass pass:android --key-pass pass:android \
-            --out "$KARAOKE/apks/bok-$app.apk" "$work/app-aligned.apk"
+            --out "$STAGE/$apk" "$work/app-aligned.apk"
     fi
-    "$APKSIGNER" verify "$KARAOKE/apks/bok-$app.apk"
-    ls -la "$KARAOKE/apks/bok-$app.apk"
+    "$APKSIGNER" verify --min-sdk-version 24 "$STAGE/$apk"
+    for asset in index.html app.js style.css; do
+        unzip -p "$STAGE/$apk" "assets/$asset" | cmp "$KARAOKE/web/$asset" -
+    done
 }
 
 # Tulis ulang version.json dari manifest, supaya cek update di dalam
@@ -110,8 +133,6 @@ print('version.json: ' + vn + ' (code ' + str(vc) + ')')
 PY
 }
 
-write_version_json
-
 build_app tv \
     "$LIBS/nanohttpd-2.3.1.jar" \
     "$LIBS/Java-WebSocket-1.5.4.jar" \
@@ -123,4 +144,8 @@ build_app remote \
     "$LIBS/Java-WebSocket-1.5.4.jar" \
     "$LIBS/slf4j-api-1.7.36.jar"
 
-echo "SELESAI"
+mv "$STAGE"/*.apk "$OUT/"
+if [ "$REQUIRE_RELEASE" = 1 ]; then
+    write_version_json
+fi
+echo "SELESAI: $OUT"

@@ -27,6 +27,7 @@ import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.TextView;
+import android.graphics.drawable.GradientDrawable;
 
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.BinaryBitmap;
@@ -68,26 +69,41 @@ public class ScannerActivity extends Activity {
         super.onCreate(savedInstanceState);
 
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(0xFF000000);
+        root.setBackgroundColor(0xFF040B21);
 
         textureView = new TextureView(this);
         root.addView(textureView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         hintText = new TextView(this);
-        hintText.setText("Arahkan kamera ke QR di TV");
+        hintText.setText("\uD83C\uDFA4 KARAOKE GLNG\nArahkan kamera ke QR di TV");
         hintText.setTextColor(0xFFFFFFFF);
         hintText.setTextSize(18);
         hintText.setGravity(Gravity.CENTER);
-        hintText.setBackgroundColor(0x88000000);
+        GradientDrawable hintBg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xE6071633, 0xE63B1470});
+        hintBg.setCornerRadius(48); hintBg.setStroke(2, 0xFF38BDF8);
+        hintText.setBackground(hintBg);
         hintText.setPadding(16, 24, 16, 24);
         FrameLayout.LayoutParams hintLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hintLp.gravity = Gravity.TOP;
+        hintLp.gravity = Gravity.TOP; hintLp.topMargin = 56; hintLp.leftMargin = 40; hintLp.rightMargin = 40;
         root.addView(hintText, hintLp);
 
+        View scanFrame = new View(this);
+        GradientDrawable frameBg = new GradientDrawable();
+        frameBg.setColor(0x00000000); frameBg.setCornerRadius(72);
+        frameBg.setStroke(6, 0xFF22D3EE);
+        scanFrame.setBackground(frameBg);
+        FrameLayout.LayoutParams frameLp = new FrameLayout.LayoutParams(720, 720);
+        frameLp.gravity = Gravity.CENTER;
+        root.addView(scanFrame, frameLp);
+
         Button cancelBtn = new Button(this);
-        cancelBtn.setText("Batal");
+        cancelBtn.setText("\u2715  Batal");
+        cancelBtn.setTextColor(0xFFFFFFFF); cancelBtn.setTextSize(17);
+        cancelBtn.setPadding(72, 28, 72, 28);
+        GradientDrawable btnBg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xFF22D3EE, 0xFF2563EB, 0xFF9333EA});
+        btnBg.setCornerRadius(999); cancelBtn.setBackground(btnBg);
         cancelBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
