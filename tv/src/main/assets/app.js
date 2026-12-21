@@ -10,7 +10,7 @@
   var WS_PORT = 8081;
   /* Versi aplikasi — UBAH BARENG android:versionName di kedua
      AndroidManifest.xml (tv + remote) tiap kali rilis baru. */
-  var APP_VERSION = '2.5.0';
+  var APP_VERSION = '2.5.1';
   document.body.classList.add(MODE === 'tv' ? 'mode-tv' : 'mode-phone');
 
   function $(id) { return document.getElementById(id); }
@@ -176,7 +176,6 @@
     }
     if (msg.type === '_closed') {
       wsOk = false;
-      resetMic();
       $('btnRescan').classList.remove('hidden');
       $('btnDisconnect').classList.add('hidden');
       if (msg.code === 4001 && msg.reason !== 'too many attempts') {
@@ -269,8 +268,7 @@
       clearInterval(heartbeat);
       try { socket.close(); } catch (e) {}
       if (MODE === 'phone') {
-        resetMic();
-        $('btnRescan').classList.remove('hidden');
+          $('btnRescan').classList.remove('hidden');
         $('btnDisconnect').classList.add('hidden');
         /* v2.2.1: putus sementara jangan mengosongkan tampilan
            antrean/lagu; hanya putus manual yang membersihkan. */
@@ -394,7 +392,6 @@
     clearTimeout(retryTimer);
     retryTimer = null;
     wsOk = false;
-    resetMic();
     var nb = nativeBridge();
     if (nb) { try { nb.nativeDisconnect(); } catch (e) {} }
     try { if (ws) ws.close(); } catch (e) {}
@@ -422,8 +419,9 @@
   /* Anti-lag Karaoke GLNG: kualitas saran ke player YouTube.
      Default 480p (large): teks karaoke tetap terbaca, beban jaringan
      jauh di bawah 720/1080p. YouTube bisa mengabaikan saran ini. */
-  var videoQuality = 'large', buffering = false;
-  var QUALITIES = ['default','small','medium','large','hd720','hd1080'];
+  var videoQuality = 'hd1080', qualityMode = 'adaptive', buffering = false, bufferTimer = null, bufferStrikes = 0;
+  var QUALITIES = ['adaptive','default','small','medium','large','hd720','hd1080'];
+  var ADAPTIVE_LADDER = ['hd1080','hd720','large'];
   var player = null, playerReady = false, ytLoaded = false, pendingVideo = null;
   var sessionEpoch = null;
   var hadPhone = false;
@@ -433,7 +431,7 @@
      Musik lokal diputar native (MediaPlayer + PlaybackParams pitch),
      BUKAN YouTube: lagu YouTube tidak bisa di-transpose (iframe
      cross-origin, API-nya tidak punya kontrol pitch). Tempo tetap,
-     cuma nada yang berubah -6..+6 semitone. Mic HP tidak kena efek. */
+     cuma nada yang berubah -6..+6 semitone. */
   var localSongs = [];        // [{id, title, source, isVideo}] dari Android.localList()
   var localPlaying = false;
   var localPaused = false;    // lagu lokal dijeda (pause), belum di-stop
@@ -825,7 +823,7 @@
      reconnect dengan token sesi membatalkan reset ini. */
   var peerLeftTimer = null;
   function peerLeftGrace() {
-    showPhoneConnected(false); setMicBadge(false);
+    showPhoneConnected(false);
     if (peerLeftTimer) return;
     peerLeftTimer = setTimeout(function () {
       peerLeftTimer = null;
@@ -863,16 +861,10 @@
     stopStream();
     queue = []; history = [];
     if (localPlaying) stopLocal(); // Transpose: matikan pemutar lokal
-    setMicBadge(false); // mic ikut mati saat sesi selesai
     showTv('wait');
     broadcast();
   }
 
-  /* Indikator mic HP (v1.3.0): badge kecil di pojok layar TV. */
-  function setMicBadge(on) {
-    var b = $('micBadge');
-    if (b) b.classList.toggle('hidden', !on);
-  }
 
   function applyQuality() {
     if (player && playerReady && player.setPlaybackQuality) {
@@ -940,15 +932,33 @@
              stream, kalau tidak stream hidup lagi di atas lagu lokal. */
           if (!current || localPlaying || e.target !== player) return;
           if (e.data === YT.PlayerState.ENDED) { playNext(); }
-          else if (e.data === YT.PlayerState.PLAYING) { playing = true; buffering = false; applyQuality(); broadcast(); }
-          else if (e.data === YT.PlayerState.BUFFERING) { buffering = true; broadcast(); }
-          else if (e.data === YT.PlayerState.PAUSED) { playing = false; buffering = false; broadcast(); }
+          else if (e.data === YT.PlayerState.PLAYING) { playing = true; buffering = false; clearTimeout(bufferTimer); bufferTimer = null; applyQuality(); broadcast(); }
+          else if (e.data === YT.PlayerState.BUFFERING) { buffering = true; armAdaptiveDowngrade(); broadcast(); }
+          else if (e.data === YT.PlayerState.PAUSED) { playing = false; buffering = false; clearTimeout(bufferTimer); bufferTimer = null; broadcast(); }
         },
         onError: function (e) { if (current && !localPlaying && e.target === player) playNext(); }
       }
     });
   }
 
+  /* v2.5.1 adaptif: mulai 1080p; buffering >4 dtk turun 720p,
+     masih lelet turun 480p. Lagu baru mulai lagi dari 1080p. */
+  function armAdaptiveDowngrade() {
+    if (qualityMode !== 'adaptive' || bufferTimer) return;
+    bufferTimer = setTimeout(function () {
+      bufferTimer = null;
+      if (!buffering || !current || localPlaying) return;
+      var i = ADAPTIVE_LADDER.indexOf(videoQuality);
+      if (i < 0 || i >= ADAPTIVE_LADDER.length - 1) return;
+      videoQuality = ADAPTIVE_LADDER[i + 1];
+      if (player && playerReady) {
+        var pos = 0;
+        try { pos = Math.floor(player.getCurrentTime() || 0); } catch (e) {}
+        try { player.loadVideoById({ videoId: current.videoId, startSeconds: pos, suggestedQuality: videoQuality }); } catch (e) { applyQuality(); }
+      }
+      pokeOverlay(); broadcast();
+    }, 4000);
+  }
   function loadVideoByIdSafe(videoId) {
     try {
       if (videoQuality === 'default') player.loadVideoById(videoId);
@@ -974,6 +984,7 @@
     /* Transpose: lagu YouTube menggantikan pemutar lokal */
     if (localPlaying) stopLocal();
     current = v;
+    if (qualityMode === 'adaptive') videoQuality = 'hd1080';
     playing = true; buffering = true; position = 0; duration = 0;
     loadVideo(v);
     updateNowBar();
@@ -1065,7 +1076,7 @@
       }
     } catch (e) {}
     send({ type: 'state', current: current, queue: queue, playing: playing,
-           position: position, duration: duration, volume: volume, quality: videoQuality, actualQuality: (player && playerReady && player.getPlaybackQuality) ? (function(){ try { return player.getPlaybackQuality(); } catch(e){ return ''; } })() : '', buffering: buffering,
+           position: position, duration: duration, volume: volume, quality: qualityMode === 'adaptive' ? 'adaptive' : videoQuality, actualQuality: (player && playerReady && player.getPlaybackQuality) ? (function(){ try { return player.getPlaybackQuality(); } catch(e){ return ''; } })() : '', buffering: buffering,
            /* Transpose: status pemutar lokal buat Remote */
            local: { playing: localPlaying && !localPaused, paused: localPaused,
                     id: localId, title: localTitle,
@@ -1116,8 +1127,9 @@
         prefetchNext();
         break;
       case 'set_quality':
-        if (QUALITIES.indexOf(msg.value) >= 0 && msg.value !== videoQuality) {
-          videoQuality = msg.value;
+        if (QUALITIES.indexOf(msg.value) >= 0 && (msg.value !== videoQuality || msg.value === 'adaptive')) {
+          qualityMode = msg.value === 'adaptive' ? 'adaptive' : 'fixed';
+          videoQuality = msg.value === 'adaptive' ? 'hd1080' : msg.value;
           /* setPlaybackQuality sering diabaikan player; cara yang
              benar-benar diterapkan: muat ulang video yang sama di
              posisi sekarang dengan suggestedQuality baru. */
@@ -1134,7 +1146,7 @@
             } catch (e) { applyQuality(); }
           } else applyQuality();
           pokeOverlay(); broadcast();
-        } else if (QUALITIES.indexOf(msg.value) >= 0) { videoQuality = msg.value; broadcast(); }
+        } else if (QUALITIES.indexOf(msg.value) >= 0) { qualityMode = msg.value === 'adaptive' ? 'adaptive' : 'fixed'; videoQuality = msg.value === 'adaptive' ? 'hd1080' : msg.value; broadcast(); }
         break;
       case 'pause':
         /* Lagu lokal jalan -> jeda lagu lokal; kalau tidak, jeda stream. */
@@ -1726,100 +1738,11 @@
     setPlaylistStatus('Dikirim ke antrean TV (' + items.length + ' lagu). Pilihan dikosongkan.');
   }
 
-  /* ---------- Mic HP (v1.3.0) ---------- */
-  /* Satu tombol ON/OFF, tanpa setting lain. ON = mic HP aktif, suara
-     dikirim ke TV (keluar lewat speaker TV). OFF = pakai mic wireless
-     beneran di sisi TV. Status asli datang dari native lewat
-     window.__micState (izin ditolak / gagal jalan ikut dilaporkan). */
-  var micOn = false, micBusy = false, micTimer = null;
-  var micVol = 50; // volume mic 0-100%, default 50% (v1.3.1, dulu 100%)
-
-  /* Kirim volume mic ke TV (server teruskan ke AudioTrack mic).
-     Berlaku langsung saat mic ON; kalau mic OFF, nilainya disimpan
-     di TV dan dipakai saat mic dinyalakan lagi. */
-  function sendMicVolume() {
-    send({ type: 'mic_vol', value: micVol });
-  }
-
-  function setMicUi(on, msg) {
-    if (!on) { var mm0 = document.querySelector('.mic-meter'); if (mm0) mm0.classList.remove('live');
-      var ml0 = $('micLatency'); if (ml0) ml0.textContent = 'latensi —'; }
-    var b = $('btnMic');
-    if (b) {
-      b.textContent = on ? '🎤 Mic HP: ON' : '🎤 Mic HP: OFF';
-      b.classList.toggle('on', !!on);
-    }
-    var s = $('micStatus');
-    if (s) s.textContent = msg || '';
-  }
-
-  function stopMicNative() {
-    try {
-      if (window.Android && window.Android.setMicOn) window.Android.setMicOn(false);
-    } catch (e) {}
-  }
-
-  function resetMic(message) {
-    micOn = false;
-    micBusy = false;
-    clearTimeout(micTimer);
-    micTimer = null;
-    stopMicNative();
-    setMicUi(false, message || '');
-  }
-
-  /* Dipanggil native (MainActivity) saat status mic berubah. */
-  window.__micState = function (s) {
-    if (s === 'on' && (!wsOk || (!micBusy && !micOn))) {
-      resetMic();
-      return;
-    }
-    micBusy = false;
-    if (micTimer) { clearTimeout(micTimer); micTimer = null; }
-    if (s === 'on') {
-      micOn = true;
-      setMicUi(true, 'Mic HP nyala — suaramu keluar dari speaker TV. Pakai earphone/Bluetooth biar tidak feedback.');
-      var mm = document.querySelector('.mic-meter'); if (mm) mm.classList.add('live');
-      var ml = $('micLatency'); if (ml) ml.textContent = 'latensi jaringan lokal';
-    } else if (s === 'denied') {
-      micOn = false;
-      setMicUi(false, 'Izin mic ditolak. Nyalakan izin Mic di Pengaturan HP kalau mau pakai mic.');
-    } else if (s === 'error') {
-      micOn = false;
-      setMicUi(false, 'Mic gagal jalan, coba lagi.');
-    } else {
-      micOn = false;
-      setMicUi(false, '');
-    }
-  };
-
-  function toggleMic() {
-    if (!wsOk) return;
-    if (micBusy || micOn) {
-      resetMic();
-      return;
-    }
-    /* ON: tunggu konfirmasi native (izin / koneksi), jangan gantung. */
-    if (!window.Android || !window.Android.setMicOn) {
-      setMicUi(false, 'Mic belum didukung di versi ini.');
-      return;
-    }
-    micBusy = true;
-    setMicUi(false, 'Menyalakan mic…');
-    if (micTimer) clearTimeout(micTimer);
-    micTimer = setTimeout(function () {
-      if (micBusy) resetMic('Waktu menyalakan mic habis. Coba lagi.');
-    }, 20000);
-    try { window.Android.setMicOn(true); sendMicVolume(); }
-    catch (e) { resetMic('Mic gagal jalan, coba lagi.'); }
-  }
-
   /* v2.4.0 status 3 warna: 'on' hijau terhubung, 'wait' kuning
      menghubungkan/reconnect, 'off' merah putus/perlu scan.
      Boolean lama tetap diterima (true=on, false=off). */
   function setConn(state, text) {
     var st = state === true ? 'on' : state === false ? 'off' : state;
-    if (MODE === 'phone') $('btnMic').disabled = st !== 'on';
     var dot = $('connDot');
     if (dot) dot.className = 'conn-dot ' + st;
     var m = $('connMsg');
@@ -2123,7 +2046,7 @@
     if (seen) return;
     var pages = [
       '📺 <b>TV jadi layar karaoke.</b><br>Video tampil fullscreen di TV, suara keluar dari speaker TV.',
-      '📱 <b>HP jadi remote.</b><br>Cari lagu, susun antrean, kontrol putar, dan mic HP — tanpa ganggu layar.',
+      '📱 <b>HP jadi remote.</b><br>Cari lagu, susun antrean, kontrol putar, — tanpa ganggu layar.',
       '🎤 <b>Cari &amp; nyanyi.</b><br>Scan QR di TV sekali, lalu pilih peranmu:' +
       '<div class="role-cards"><div class="role-card"><span class="role-ico">📺</span>TV<small>Layar karaoke</small></div>' +
       '<div class="role-card"><span class="role-ico">📱</span>HP Remote<small>Kontrol dari HP ini</small></div></div>'
@@ -2192,17 +2115,6 @@
       setConn('wait', 'Menghubungkan ulang…');
       connectWithWsPort();
     };
-    $('btnMic').onclick = toggleMic; // tombol mic HP (v1.3.0)
-    /* slider volume mic: kirim langsung tiap geseran (tanpa debounce),
-       sama seperti slider volume musik di bawah */
-    var mv = $('micVolSlider');
-    mv.addEventListener('input', function () {
-      micVol = parseInt(this.value, 10);
-      if (isNaN(micVol)) micVol = 50;
-      micVol = Math.max(0, Math.min(100, micVol));
-      $('micVolVal').textContent = micVol;
-      sendMicVolume();
-    });
     var abp = $('btnAboutPhone'); if (abp) abp.onclick = openAbout;
     var exp = $('btnExitPhone'); if (exp) exp.onclick = exitApp;
     var pv = $('phoneVersion'); if (pv) pv.textContent = 'v' + installedName();
@@ -2281,7 +2193,6 @@
   function rescanQr() {
     manualDisconnect = true;
     clearTimeout(retryTimer);
-    resetMic();
     if (ws) ws.close();
     if (window.Android && window.Android.rescan) { window.Android.rescan(); }
     else setConn(false, 'Scan QR pairing di TV untuk membuka koneksi baru.');
@@ -2553,7 +2464,6 @@
         return;
       }
       if (msg.type === 'peer_left') { hadPhone = false; peerLeftGrace(); observeSession(msg.epoch); return; }
-      if (msg.type === 'mic') { setMicBadge(!!msg.on); return; } // indikator mic HP
       tvCommand(msg);
     } else {
       if (msg.type === 'state') renderState(msg);

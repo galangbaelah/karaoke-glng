@@ -11,7 +11,7 @@ Dua aplikasi Android untuk karaoke di rumah. TV menampilkan video dan suara. HP 
 
 ## Uji lokal
 
-1. Gunakan [petunjuk build lokal](docs/build-apk.md). APK di `apks/` dan informasi di `version.json` sinkron dengan rilis v2.5.0 (241).
+1. Gunakan [petunjuk build lokal](docs/build-apk.md). APK di `apks/` dan informasi di `version.json` sinkron dengan rilis v2.5.1 (251).
 2. Setelah build berhasil, pasang `build/uji/karaoke-tv-uji.apk` di TV dan `build/uji/karaoke-remote-uji.apk` di HP. Keduanya bertanda **(Uji)** dan menyimpan data terpisah dari aplikasi lama.
 3. Tutup aplikasi TV lama dan buka pasangan **(Uji)**. Halaman Remote berasal dari APK TV, jadi kedua aplikasi perlu memakai build yang sama.
 

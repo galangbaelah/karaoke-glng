@@ -20,8 +20,6 @@
 
 <!-- ============ MODE TV ============ -->
 <div id="tvView" class="hidden">
-  <!-- Indikator mic HP (v1.3.0): muncul saat mic HP ON, kecil di pojok -->
-  <div id="micBadge" class="mic-badge hidden">🎤 MIC HP ON</div>
   <!-- Layar tunggu -->
   <div id="waitScreen" class="wait-screen">
     <div class="wait-title">🎤 KARAOKE GLNG TV</div>
@@ -76,8 +74,7 @@
     <div class="local-trial-title">🎵 File Lokal — Transpose</div>
     <p class="local-trial-sub">Ubah nada lagu/video file lokal per semitone, tempo tetap.
       Audio: MP3, M4A, OGG, WAV, FLAC, AAC. Video: MP4, MKV, WEBM, 3GP.
-      Cuma buat file lokal — lagu YouTube tidak bisa di-transpose. Mic HP
-      tidak kena efek.</p>
+      Cuma buat file lokal — lagu YouTube tidak bisa di-transpose.</p>
     <div class="local-trial-row">
       <select id="localSongSel" class="local-song-sel"></select>
     </div>
@@ -122,21 +119,6 @@
     <button id="btnReconnect" class="btn">Sambungkan lagi</button>
     <button class="btn" onclick="rescanQr()">QR atau kode baru</button>
   </div>
-
-  <!-- Mic HP (v1.3.0, default volume 50% sejak v1.3.1): ON = suara HP
-       dikirim ke TV, keluar lewat speaker TV. OFF = pakai mic wireless
-       beneran di sisi TV. Slider di samping tombol = volume mic
-       (0-100%), berlaku langsung saat mic ON. -->
-  <section class="mic-sec">
-    <div class="mic-row">
-      <button id="btnMic" class="btn mic">🎤 Mic HP: OFF</button>
-      <span class="mic-exp">fitur eksperimental</span>
-      <input id="micVolSlider" type="range" min="0" max="100" value="50" title="Volume mic">
-      <span id="micVolVal">50</span>
-    </div>
-    <div class="mic-meter" aria-label="Level mic"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><span id="micLatency" class="mic-latency">latensi —</span></div>
-    <div id="micStatus" class="mic-status"></div>
-  </section>
 
   <!-- Transpose file lokal (bukan rilis): putar lagu/video lokal
        di TV, ubah nadanya dari HP. Daftar lagu datang dari TV
@@ -184,8 +166,9 @@
     <div class="vol-row">
       <span class="quality-label">⚡ Kualitas anti-lag</span>
       <select id="qualitySelect" title="Kualitas video di TV">
+        <option value="adaptive" selected>Adaptif 1080p → 720p → 480p</option>
         <option value="medium">Hemat 360p</option>
-        <option value="large" selected>Seimbang 480p</option>
+        <option value="large">Seimbang 480p</option>
         <option value="hd720">Jernih 720p</option>
         <option value="hd1080">Full HD 1080p</option>
         <option value="default">Auto YouTube</option>
