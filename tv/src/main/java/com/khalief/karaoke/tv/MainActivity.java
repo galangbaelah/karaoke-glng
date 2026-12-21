@@ -176,8 +176,10 @@ public class MainActivity extends Activity {
         }
 
         FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Color.parseColor("#070D19"));
 
         webView = new WebView(this);
+        webView.setBackgroundColor(Color.parseColor("#070D19"));
         WebSettings s = webView.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -458,7 +460,18 @@ public class MainActivity extends Activity {
        supaya tidak berkedip dan pairing tidak muncul setengah jadi. */
     private void hideSplashWhenReady() {
         if (splashHidden || splashView == null) return;
-        long wait = 1200 - (System.currentTimeMillis() - splashShownAt);
+        long elapsed = System.currentTimeMillis() - splashShownAt;
+        /* v2.5.1: splash ditahan sampai halaman web benar-benar siap,
+           bukan cuma QR siap. Urutan lama splash -> pairing native ->
+           pairing web adalah flash yang dilaporkan pengguna. Kalau
+           WebView rusak, sesudah 8 dtk splash lepas ke pairing native. */
+        if (!webReady && elapsed < 8000) {
+            mainHandler.postDelayed(new Runnable() {
+                @Override public void run() { hideSplashWhenReady(); }
+            }, 250);
+            return;
+        }
+        long wait = 1200 - elapsed;
         if (wait > 0) {
             mainHandler.postDelayed(new Runnable() {
                 @Override public void run() { hideSplashWhenReady(); }
@@ -622,6 +635,7 @@ public class MainActivity extends Activity {
         if (webReady || destroyed) return;
         webReady = true;
         if (nativeView != null) nativeView.setVisibility(View.GONE);
+        hideSplashWhenReady();
     }
 
     /** Tampilkan layar video file lokal (dipanggil saat video mulai). */

@@ -148,12 +148,8 @@ async function main() {
   check('hello sesudah terhubung tidak menurunkan hijau', p1.el('connDot').className === 'conn-dot on');
   p1.msg({type:'state',queue:[]});
   check('state berikutnya tetap hijau', p1.el('connDot').className === 'conn-dot on');
-  p1.el('btnMic').onclick();
-  p1.sandbox.__micState('on');
   p1.ws().close();
-  check('putus mematikan mic', JSON.stringify(p1.mic) === '[true,false]' && p1.el('btnMic').disabled);
-  p1.sandbox.__micState('on');
-  check('callback ON terlambat tidak menghidupkan mic', p1.el('btnMic').textContent.includes('OFF'));
+  check('mic HP tidak ada di UI', !p1.el('btnMic').onclick && p1.mic.length === 0);
   console.log('== skenario 4: mode TV langsung menggunakan port yang benar ==');
   const p4 = boot({ mode: 'tv', httpPort: 8082, wsPort: 8083 });
   await sleep(80);
@@ -177,8 +173,7 @@ async function main() {
   p1.ws().onopen();
   p1.msg({type:'hello',ok:true});
   p1.msg(snap());
-  p1.el('btnMic').onclick();
-  check('mic ON pada ketukan pertama sesudah reconnect', p1.mic.at(-1) === true);
+  check('mic tetap tidak ada sesudah reconnect', p1.mic.length === 0);
   p1.ws().onclose({code:4001, reason:'too many attempts'});
   check('pesan tunggu berbeda dari kode salah', p1.el('connMsg').textContent.includes('60 detik'));
 
