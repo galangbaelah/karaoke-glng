@@ -9,6 +9,14 @@ Dua aplikasi Android untuk karaoke di rumah. TV menampilkan video dan suara. HP 
 - **Karaoke GLNG TV**: layar display di TV. Video karaoke tampil fullscreen, suara keluar dari TV. Layar tunggu berisi QR dan kode 6 digit.
 - **Karaoke GLNG Remote**: remote di HP. Cari lagu, pilih lagu, antrean, putar, jeda, lanjut, sebelumnya, berikutnya, putar ulang, dan volume. HP tidak memutar suara/video.
 
+## Perubahan pada sumber v2.7.1 (271)
+
+Perbaikan Mode HP: halaman Mode HP kini disajikan dari server lokal `http://localhost` di HP (seperti TV), bukan `file:///android_asset`, karena embed YouTube menolak origin `file://` sehingga video tidak bisa dimuat pada tes fisik v2.7.0. Kode error player kini ditampilkan pada pesan gagal.
+
+## Perubahan pada sumber v2.7.0 (270)
+
+Mode Karaoke HP saja di APK Remote yang sama: pilih "Karaoke di HP saja" di layar awal, video dan antrean diputar langsung di HP tanpa TV/pairing. Pencarian tetap Invidious, kualitas adaptif 1080p → 720p → 480p, tanpa mikrofon. Mode Remote TV tetap seperti sebelumnya.
+
 ## Perubahan pada sumber v2.6.0 (260)
 
 Logo G dan tema Navy tersedia di TV dan Remote. Pilihan tema HP juga meliputi Sistem, Terang, AMOLED dan Kontras tinggi. Tidak ada fitur mikrofon HP.

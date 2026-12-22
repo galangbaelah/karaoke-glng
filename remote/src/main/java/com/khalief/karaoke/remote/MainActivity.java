@@ -21,6 +21,10 @@ import android.os.Environment;
 import android.os.PowerManager;
 import android.provider.Settings;
 import android.view.View;
+import android.view.ViewGroup;
+import android.content.pm.ActivityInfo;
+import android.widget.FrameLayout;
+import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -34,11 +38,17 @@ import android.widget.TextView;
 import android.widget.ScrollView;
 import android.widget.Toast;
 
+import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.io.InputStream;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.net.HttpURLConnection;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.net.URL;
 
 import org.json.JSONObject;
@@ -60,6 +70,10 @@ public class MainActivity extends Activity {
     private long updateDownloadId = -1;
     private long installLaunchedId = -1;
     private BroadcastReceiver downloadReceiver;
+    private boolean hpMode = false;
+    private ServerSocket hpServer;
+    private int hpPort = 0;
+    private int hpLoadRetries = 0;
     private String tvIp;
     private String pairCode;
     /* v1.3.9: port aktual TV. Server TV bisa pindah port kalau 8080/8081
@@ -67,6 +81,9 @@ public class MainActivity extends Activity {
     private int tvHttpPort;
     private volatile boolean uiForeground = false;
     private int pairingAttempt;
+    private View customView;
+    private WebChromeClient.CustomViewCallback customViewCallback;
+    private int prevOrientation;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -77,6 +94,10 @@ public class MainActivity extends Activity {
         webView = findViewById(R.id.webview);
         scanView = findViewById(R.id.scan_view);
         scanText = findViewById(R.id.scan_text);
+        Button hpBtn = findViewById(R.id.hp_btn);
+        hpBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { startHpMode(); }
+        });
         Button scanBtn = findViewById(R.id.scan_btn);
         scanBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -128,7 +149,35 @@ public class MainActivity extends Activity {
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
-        webView.setWebChromeClient(new WebChromeClient());
+        s.setAllowFileAccess(true);
+        s.setAllowContentAccess(true);
+        // Embed YouTube (Mode HP) butuh cookie pihak ketiga di WebView,
+        // kalau tidak player bisa menolak memuat video.
+        try {
+            CookieManager cm = CookieManager.getInstance();
+            cm.setAcceptCookie(true);
+            cm.setAcceptThirdPartyCookies(webView, true);
+        } catch (Exception ignored) {}
+        // v2.7.2: fullscreen video Mode HP. WebChromeClient polos tidak
+        // menangani onShowCustomView, jadi tombol fullscreen player
+        // YouTube tidak melakukan apa-apa (tes fisik v2.7.1).
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override public void onShowCustomView(View view, CustomViewCallback callback) {
+                if (customView != null) { callback.onCustomViewHidden(); return; }
+                customView = view;
+                customViewCallback = callback;
+                prevOrientation = getRequestedOrientation();
+                FrameLayout decor = (FrameLayout) getWindow().getDecorView();
+                decor.addView(customView, new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                webView.setVisibility(View.GONE);
+                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+                getWindow().getDecorView().setSystemUiVisibility(
+                        View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+            }
+            @Override public void onHideCustomView() { exitFullscreen(); }
+        });
         webView.addJavascriptInterface(new JsBridge(), "Android");
 
         // Download update selesai -> buka installer sistem.
@@ -168,18 +217,28 @@ public class MainActivity extends Activity {
             public void onPageFinished(WebView view, String url) {
                 // Tombol Kembali tidak boleh menghidupkan sesi TV lama setelah scan ulang.
                 if (url != null && url.startsWith("http://")) view.clearHistory();
+                if (hpMode) hpLoadRetries = 0;
                 /* v2.4.0: JS baru siap sesudah halaman selesai dimuat;
                    dorong status koneksi aktual + minta state segar,
                    supaya titik status tidak merah palsu. */
-                RemoteConnection conn = KeepAliveService.connection(MainActivity.this);
-                pushNativeEvent(conn.getStatusJson());
-                conn.syncNow();
+                if (!hpMode) {
+                    RemoteConnection conn = KeepAliveService.connection(MainActivity.this);
+                    pushNativeEvent(conn.getStatusJson());
+                    conn.syncNow();
+                }
             }
 
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request,
                                         WebResourceError error) {
-                if (request.isForMainFrame() && tvHttpPort > 0) {
+                if (request.isForMainFrame() && hpMode) {
+                    // Halaman Mode HP dari server lokal: coba muat ulang
+                    // terbatas, jangan hijack ke sesi TV / layar scan.
+                    if (hpLoadRetries < 3) {
+                        hpLoadRetries++;
+                        view.postDelayed(() -> { if (hpMode && !isFinishing()) startHpMode(); }, 1000);
+                    }
+                } else if (request.isForMainFrame() && tvHttpPort > 0) {
                     final int attempt = pairingAttempt;
                     view.postDelayed(() -> {
                         if (attempt == pairingAttempt && !isFinishing() && !isDestroyed()) loadRemote();
@@ -205,6 +264,8 @@ public class MainActivity extends Activity {
             getSharedPreferences("karaoke", MODE_PRIVATE).edit()
                     .remove("last_crash").commit();
             showCrashDialog(lastCrash);
+        } else if ("hp".equals(getSharedPreferences("karaoke", MODE_PRIVATE).getString("last_mode", ""))) {
+            startHpMode();
         } else {
             SharedPreferences session = getSharedPreferences("karaoke_sessions", MODE_PRIVATE);
             String active = session.getString("activeTv", "");
@@ -216,6 +277,104 @@ public class MainActivity extends Activity {
                 KeepAliveService.connection(this).restore();
                 loadRemote();
             } else showScanView(null);
+        }
+    }
+
+    /** Mode HP saja: video + antrean jalan di HP tanpa TV/pairing.
+        v2.7.1: halaman disajikan server lokal http://localhost, BUKAN
+        file:///android_asset. Embed YouTube menolak origin file://
+        (tes fisik v2.7.0: "Video tidak bisa dimuat / pemutaran
+        tertunda"), sedangkan TV terbukti jalan dari http://localhost.
+        Port tetap diutamakan supaya origin (localStorage Favorit/
+        antrean) stabil antar peluncuran. */
+    private void startHpMode() {
+        hpMode = true;
+        pairingAttempt++;
+        getSharedPreferences("karaoke", MODE_PRIVATE).edit().putString("last_mode", "hp").commit();
+        KeepAliveService.disconnectTv(this);
+        KeepAliveService.stop(this);
+        scanView.setVisibility(View.GONE);
+        webView.setVisibility(View.VISIBLE);
+        int port = ensureHpServer();
+        if (port > 0) webView.loadUrl("http://localhost:" + port + "/?mode=hp");
+        else webView.loadUrl("file:///android_asset/index.html?mode=hp");
+    }
+
+    /** Server aset mini khusus Mode HP: hanya 127.0.0.1, hanya daftar
+        putih aset web, tanpa API. */
+    private synchronized int ensureHpServer() {
+        if (hpServer != null && !hpServer.isClosed()) return hpPort;
+        int[] ports = {18080, 18081, 18082, 18083, 18084, 0};
+        for (int want : ports) {
+            try {
+                hpServer = new ServerSocket(want, 16, InetAddress.getByName("127.0.0.1"));
+                hpPort = hpServer.getLocalPort();
+                final ServerSocket server = hpServer;
+                Thread t = new Thread(() -> {
+                    while (!server.isClosed()) {
+                        try {
+                            Socket c = server.accept();
+                            new Thread(() -> serveHpAsset(c)).start();
+                        } catch (Exception e) {
+                            if (server.isClosed()) break;
+                        }
+                    }
+                });
+                t.setDaemon(true);
+                t.start();
+                return hpPort;
+            } catch (Exception ignored) {}
+        }
+        hpServer = null;
+        hpPort = 0;
+        return 0;
+    }
+
+    private void serveHpAsset(Socket c) {
+        try {
+            c.setSoTimeout(5000);
+            BufferedReader in = new BufferedReader(
+                    new InputStreamReader(c.getInputStream(), "UTF-8"));
+            String line = in.readLine();
+            String path = "/";
+            if (line != null) {
+                String[] parts = line.split(" ");
+                if (parts.length >= 2) path = parts[1];
+            }
+            while ((line = in.readLine()) != null && !line.isEmpty()) {}
+            int q = path.indexOf('?');
+            if (q >= 0) path = path.substring(0, q);
+            String asset = null;
+            String mime = "application/octet-stream";
+            if (path.equals("/") || path.equals("/index.html")) { asset = "index.html"; mime = "text/html; charset=utf-8"; }
+            else if (path.equals("/app.js")) { asset = "app.js"; mime = "text/javascript; charset=utf-8"; }
+            else if (path.equals("/style.css")) { asset = "style.css"; mime = "text/css; charset=utf-8"; }
+            else if (path.equals("/logo-kg.png")) { asset = "logo-kg.png"; mime = "image/png"; }
+            else if (path.equals("/manrope.ttf")) { asset = "manrope.ttf"; mime = "font/ttf"; }
+            OutputStream out = c.getOutputStream();
+            if (asset == null) {
+                byte[] body = "404".getBytes("UTF-8");
+                out.write(("HTTP/1.1 404 Not Found\r\nContent-Length: " + body.length
+                        + "\r\nConnection: close\r\n\r\n").getBytes("UTF-8"));
+                out.write(body);
+            } else {
+                ByteArrayOutputStream buf = new ByteArrayOutputStream();
+                try (InputStream a = getAssets().open(asset)) {
+                    byte[] chunk = new byte[8192];
+                    int n;
+                    while ((n = a.read(chunk)) > 0) buf.write(chunk, 0, n);
+                }
+                byte[] body = buf.toByteArray();
+                out.write(("HTTP/1.1 200 OK\r\nContent-Type: " + mime
+                        + "\r\nContent-Length: " + body.length
+                        + "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n")
+                        .getBytes("UTF-8"));
+                out.write(body);
+            }
+            out.flush();
+        } catch (Exception ignored) {
+        } finally {
+            try { c.close(); } catch (Exception ignored) {}
         }
     }
 
@@ -316,6 +475,8 @@ public class MainActivity extends Activity {
             showGlngToast("IP atau kode tidak valid. IP dan kode ada di layar TV.");
             return;
         }
+        hpMode = false;
+        getSharedPreferences("karaoke", MODE_PRIVATE).edit().putString("last_mode", "tv").commit();
         final int attempt = ++pairingAttempt;
         final int[] ports = selected == 0 ? HTTP_PORTS : new int[]{selected};
         tvIp = ip;
@@ -395,6 +556,8 @@ public class MainActivity extends Activity {
     }
 
     private void showScanView(String message) {
+        hpMode = false;
+        getSharedPreferences("karaoke", MODE_PRIVATE).edit().putString("last_mode", "").commit();
         pairingAttempt++;
         tvHttpPort = 0;
         if (message != null) scanText.setText(message);
@@ -449,7 +612,7 @@ public class MainActivity extends Activity {
             field.setOnFocusChangeListener((v, focus) ->
                     v.setBackground(rounded(surface, focus ? accent : line, 12)));
         }
-        for (int id : new int[]{R.id.scan_btn, R.id.manual_btn, R.id.theme_btn, R.id.battery_btn}) {
+        for (int id : new int[]{R.id.scan_btn, R.id.hp_btn, R.id.manual_btn, R.id.theme_btn, R.id.battery_btn}) {
             Button b = findViewById(id);
             boolean primary = id == R.id.scan_btn;
             int fg = primary ? bg : id == R.id.battery_btn ? soft : ink;
@@ -457,7 +620,7 @@ public class MainActivity extends Activity {
             b.setTypeface(headingFont);
             b.setTextColor(fg);
             b.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x335CEBC7),
-                    rounded(fill, id == R.id.manual_btn ? accent : fill, 14), null));
+                    rounded(fill, (id == R.id.manual_btn || id == R.id.hp_btn) ? accent : fill, 14), null));
             if (primary) b.setCompoundDrawableTintList(ColorStateList.valueOf(fg));
             if (id == R.id.theme_btn) b.setText("Tema · " + ThemeHelper.label(mode));
         }
@@ -537,6 +700,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         uiForeground = true;
+        if (hpMode) return;
         RemoteConnection conn = KeepAliveService.connection(this);
         conn.setListener(new RemoteConnection.Listener() {
             @Override public void onMessage(String json) { pushNativeEvent(json); }
@@ -573,8 +737,23 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void exitFullscreen() {
+        if (customView == null) return;
+        FrameLayout decor = (FrameLayout) getWindow().getDecorView();
+        decor.removeView(customView);
+        customView = null;
+        webView.setVisibility(View.VISIBLE);
+        setRequestedOrientation(prevOrientation);
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
+        if (customViewCallback != null) {
+            customViewCallback.onCustomViewHidden();
+            customViewCallback = null;
+        }
+    }
+
     @Override
     public void onBackPressed() {
+        if (customView != null) { exitFullscreen(); return; }
         if (webView.getVisibility() != View.VISIBLE) { finish(); return; }
         webView.evaluateJavascript("window.dismissDialog && window.dismissDialog()", result -> {
             if (!isDestroyed() && !"true".equals(result)) leaveRemote();
@@ -582,7 +761,8 @@ public class MainActivity extends Activity {
     }
 
     private void leaveRemote() {
-        if (webView.getVisibility() == View.VISIBLE && !KeepAliveService.connection(this).isAccepted()) {
+        if (hpMode) { webView.stopLoading(); webView.loadUrl("about:blank"); showScanView(null); }
+        else if (webView.getVisibility() == View.VISIBLE && !KeepAliveService.connection(this).isAccepted()) {
             KeepAliveService.disconnectTv(this);
             webView.stopLoading();
             showScanView(null);
@@ -602,6 +782,7 @@ public class MainActivity extends Activity {
         if (isFinishing()) {
             KeepAliveService.disconnectTv(this);
             KeepAliveService.stop(this);
+            try { if (hpServer != null) hpServer.close(); } catch (Exception ignored) {}
         }
         if (downloadReceiver != null) {
             try { unregisterReceiver(downloadReceiver); } catch (Exception e) {}

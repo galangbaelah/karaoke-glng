@@ -1,17 +1,19 @@
 /* Karaoke for TV + Remote, satu file JS untuk dua mode.
    mode=tv    : jalan di WebView TV, pegang antrean + player YouTube.
-   mode=phone : jalan di WebView HP, kirim perintah + cari lagu. */
+   mode=phone : jalan di WebView HP, kirim perintah + cari lagu.
+   mode=hp    : karaoke HP saja, video + antrean jalan di HP ini. */
 (function () {
   'use strict';
 
   var params = new URLSearchParams(location.search);
-  var MODE = params.get('mode') === 'phone' ? 'phone' : 'tv';
+  var MODE = params.get('mode') === 'phone' ? 'phone' : params.get('mode') === 'hp' ? 'hp' : 'tv';
   var CODE = params.get('code') || '';
   var WS_PORT = 8081;
   /* Versi aplikasi — UBAH BARENG android:versionName di kedua
      AndroidManifest.xml (tv + remote) tiap kali rilis baru. */
-  var APP_VERSION = '2.6.0';
+  var APP_VERSION = '2.7.1';
   document.body.classList.add(MODE === 'tv' ? 'mode-tv' : 'mode-phone');
+  if (MODE === 'hp') document.body.classList.add('mode-hp');
 
   function $(id) { return document.getElementById(id); }
   function fmt(sec) {
@@ -73,7 +75,7 @@
     } catch (e) { return true; }
   }
   function applyTheme() {
-    if (MODE !== 'phone') return;
+    if (MODE !== 'phone' && MODE !== 'hp') return;
     document.body.classList.toggle('theme-light', !themeIsDark());
     document.body.classList.toggle('theme-amoled', themeMode === 'amoled');
     document.body.classList.toggle('theme-contrast', themeMode === 'contrast');
@@ -96,7 +98,7 @@
     applyTheme();
   }
   function initTheme() {
-    if (MODE !== 'phone') return;
+    if (MODE !== 'phone' && MODE !== 'hp') return;
     themeMode = themeStoredGet();
     applyTheme();
     try {
@@ -384,6 +386,7 @@
   }
 
   function disconnectTv() {
+    if (MODE === 'hp') { rescanQr(); return; }
     manualDisconnect = true;
     clearTimeout(retryTimer);
     retryTimer = null;
@@ -399,6 +402,7 @@
   }
 
   function send(obj) {
+    if (MODE === 'hp') { tvCommand(obj); return true; }
     var nb = nativeBridge();
     if (nb) {
       if (!wsOk && obj.type !== 'auth' && obj.type !== 'get_state' && obj.type !== 'sync' && obj.type !== 'ping') return false;
@@ -872,7 +876,7 @@
      mengunduh video, jadi tidak mengganggu lagu yang sedang jalan. */
   var prefetchedThumb = '';
   function prefetchNext() {
-    if (MODE !== 'tv') return;
+    if (MODE !== 'tv' && MODE !== 'hp') return;
     ['https://www.youtube.com','https://i.ytimg.com'].forEach(function (href) {
       if (document.querySelector('link[data-glng-preconnect="'+href+'"]')) return;
       var l = document.createElement('link');
@@ -892,17 +896,23 @@
     videoFailed = false;
     var el = $('videoFailure');
     if (el) el.classList.add('hidden');
+    var hf = $('hpFailure'); if (hf) hf.classList.add('hidden');
   }
-  function failVideo() {
+  function failVideo(code) {
     if (!current || localPlaying) return;
+    var detail = code !== undefined && code !== null && code !== '' ? ' (kode ' + code + ')' : '';
     cancelBufferTimer();
     clearTimeout(apiTimeout);
     pendingVideo = null;
     videoFailed = true;
     playing = buffering = false;
-    $('failedTitle').textContent = current.title;
-    $('videoFailure').classList.remove('hidden');
-    $('retryVideo').focus();
+    if (MODE === 'hp') { var hf2 = $('hpFailure'); if (hf2) hf2.classList.remove('hidden');
+      var hft = $('hpFailureText'); if (hft) hft.textContent = 'Video tidak bisa dimuat' + detail + '. Periksa internet HP.'; }
+    else {
+      $('failedTitle').textContent = current.title;
+      $('videoFailure').classList.remove('hidden');
+      $('retryVideo').focus();
+    }
     broadcast();
   }
   function retryVideo() {
@@ -920,14 +930,14 @@
   }
 
   function loadYTApi() {
-    if (MODE !== 'tv') return; // HP tidak boleh memuat pemutar media apa pun
+    if (MODE !== 'tv' && MODE !== 'hp') return; // Remote murni tidak memutar media
     if (ytLoaded || window.YT) return;
     ytLoaded = true;
     var s = document.createElement('script');
     s.src = 'https://www.youtube.com/iframe_api';
     s.onerror = function () {
       ytLoaded = false;
-      if (pendingVideo && !player) failVideo();
+      if (pendingVideo && !player) failVideo('api');
     };
     document.head.appendChild(s);
   }
@@ -943,9 +953,9 @@
        sementara `player` menunjuk ke player baru yang gagal init —
        semua perintah sesudahnya (ganti lagu, next, pause, seek) hilang. */
     if (player) { try { player.destroy(); } catch (e) {} player = null; playerReady = false; }
-    player = new YT.Player('player', {
+    player = new YT.Player(MODE === 'hp' ? 'hpPlayer' : 'player', {
       videoId: videoId,
-      playerVars: { start: Math.floor(position), autoplay: playing ? 1 : 0, controls: 0, fs: 0, rel: 0, modestbranding: 1, playsinline: 1 },
+      playerVars: { start: Math.floor(position), autoplay: playing ? 1 : 0, controls: MODE === 'hp' ? 1 : 0, fs: MODE === 'hp' ? 1 : 0, rel: 0, modestbranding: 1, playsinline: 1, enablejsapi: 1, origin: (location.origin && location.origin.indexOf('http') === 0) ? location.origin : undefined },
       events: {
         onReady: function (e) {
           if (e.target !== player || videoFailed) return;
@@ -972,7 +982,7 @@
           else if (e.data === YT.PlayerState.BUFFERING) { buffering = true; armAdaptiveDowngrade(); broadcast(); }
           else if (e.data === YT.PlayerState.PAUSED) { playing = false; buffering = false; clearTimeout(bufferTimer); bufferTimer = null; broadcast(); }
         },
-        onError: function (e) { if (e.target === player) failVideo(); }
+        onError: function (e) { if (e.target === player) failVideo(e.data); }
       }
     });
   }
@@ -1010,7 +1020,7 @@
   function loadVideo(v) {
     clearVideoFailure();
     if (!playerReady) apiTimeout = setTimeout(function () {
-      if (!playerReady) failVideo();
+      if (!playerReady) failVideo('timeout');
     }, 20000);
     if (!player) { pendingVideo = v.videoId; loadYTApi(); if (window.YT && window.YT.Player) createPlayer(v.videoId); return; }
     /* player ada tapi belum ready (internet lambat = init bisa makan detik):
@@ -1031,8 +1041,8 @@
     playing = true; buffering = true; position = 0; duration = 0;
     loadVideo(v);
     updateNowBar();
-    pokeOverlay();
-    showTv('player');
+    if (MODE === 'hp') { var hw = $('hpPlayerWrap'); if (hw) hw.classList.remove('hidden'); }
+    else { pokeOverlay(); showTv('player'); }
     broadcast(batchId);
   }
 
@@ -1054,7 +1064,8 @@
     if (queue.length > 0) { playNow(queue.shift()); return; }
     if (current) history.push(current);
     stopStream();
-    if (hadPhone || peerLeftTimer || queue.length) showTvIdle(); else showTv('wait');
+    if (MODE === 'hp') { var hw2 = $('hpPlayerWrap'); if (hw2) hw2.classList.add('hidden'); }
+    else if (hadPhone || peerLeftTimer || queue.length) showTvIdle(); else showTv('wait');
     broadcast();
   }
 
@@ -1101,6 +1112,13 @@
   // Save queue changes immediately and progress in 15-second steps, never during a sync-only reconnect.
   var lastCheckpoint = '';
   function savePlayback() {
+    if (MODE === 'hp') {
+      try {
+        var hpState = current || queue.length ? JSON.stringify({ current: current, queue: queue, playing: playing, position: Math.floor(position / 15) * 15 }) : '';
+        if (hpState !== lastCheckpoint) { lastCheckpoint = hpState; localStorage.setItem('glng-hp-playback', hpState); }
+      } catch (e) {}
+      return;
+    }
     if (!window.Android || !window.Android.savePlayback) return;
     var state = current || queue.length ? JSON.stringify({
       current: current, queue: queue, playing: playing, videoFailed: videoFailed,
@@ -1110,6 +1128,20 @@
     try { window.Android.savePlayback(state); lastCheckpoint = state; } catch (e) {}
   }
   function restorePlayback() {
+    if (MODE === 'hp') {
+      try {
+        var hpSaved = JSON.parse(localStorage.getItem('glng-hp-playback') || 'null');
+        if (!hpSaved || !Array.isArray(hpSaved.queue)) return;
+        queue = hpSaved.queue.slice(0, 100);
+        current = hpSaved.current || queue.shift() || null;
+        if (!current) return;
+        position = hpSaved.current ? hpSaved.position || 0 : 0;
+        playing = !!hpSaved.playing; buffering = playing;
+        var hw3 = $('hpPlayerWrap'); if (hw3) hw3.classList.remove('hidden');
+        loadVideo(current);
+      } catch (e) { current = null; queue = []; }
+      return;
+    }
     if (!window.Android || !window.Android.readPlayback) return;
     try {
       var state = JSON.parse(window.Android.readPlayback() || 'null');
@@ -1131,6 +1163,14 @@
 
   function broadcast(batchId) {
     savePlayback();
+    if (MODE === 'hp') {
+      renderState({ type: 'state', batchId: batchId, videoFailed: videoFailed, current: current, queue: queue.slice(),
+        playing: playing, position: position, duration: duration, volume: volume,
+        quality: qualityMode === 'adaptive' ? 'adaptive' : videoQuality,
+        actualQuality: (player && playerReady && player.getPlaybackQuality) ? (function(){ try { return player.getPlaybackQuality(); } catch(e){ return ''; } })() : '',
+        buffering: buffering, local: null });
+      return;
+    }
     updateNowBar();
     /* Daftar lagu lokal dikirim ke HP cuma kalau ada perubahan
        (scan ulang / ganti folder), supaya broadcast tiap detik
@@ -1513,10 +1553,10 @@
      memindahkannya ke Antrean TV lalu Pilihan kosong. */
   function addSong(it) {
     if (lastState && lastState.current && lastState.current.videoId === it.videoId) {
-      return 'Lagu sedang diputar di TV.';
+      return MODE === 'hp' ? 'Lagu sedang diputar.' : 'Lagu sedang diputar di TV.';
     }
     if (liveQueue.some(function (v) { return v.videoId === it.videoId; })) {
-      return 'Lagu sudah ada di antrean TV.';
+      return MODE === 'hp' ? 'Lagu sudah ada di antrean HP.' : 'Lagu sudah ada di antrean TV.';
     }
     var added = addToSavedPlaylist(it);
     renderPlaylist();
@@ -1673,7 +1713,7 @@
         list.appendChild(row);
       });
     }
-    setPlaylistStatus(pendingBatch ? 'Menunggu konfirmasi TV…' :
+    setPlaylistStatus(pendingBatch ? (MODE === 'hp' ? 'Memasukkan ke antrean HP…' : 'Menunggu konfirmasi TV…') :
       !wsOk && savedPlaylist.length ? 'Pilihan tersimpan di HP. Sambungkan TV untuk mengirim.' : '');
   }
 
@@ -1809,7 +1849,7 @@
     setSearchStatus('');
     renderPlaylist();
     setPlaylistStatus(missed ? missed + ' lagu belum masuk. Periksa kapasitas dan duplikat.' :
-      'TV menerima ' + confirmed.length + ' lagu.');
+      (MODE === 'hp' ? 'Masuk antrean HP: ' : 'TV menerima ') + confirmed.length + ' lagu.');
   }
 
   function playSavedPlaylist() {
@@ -1829,6 +1869,7 @@
       renderPlaylist();
       setPlaylistStatus('Belum ada konfirmasi TV. Periksa antrean sebelum mengirim ulang.');
     }, 15000) };
+    if (MODE === 'hp') broadcast(); // konfirmasi lokal sesudah pendingBatch tercatat
     renderPlaylist();
   }
 
@@ -1924,6 +1965,12 @@
     /* Jalur utama: proxy server TV (/api/search) — same-origin, bebas CORS,
        server yang fetch ke instance Invidious. Kalau proxy kosong/gagal,
        fallback ke fetch langsung dari HP (instance cadangan). */
+    if (MODE === 'hp') {
+      searchChain(q).then(showSearchResult).then(function (ok) {
+        if (!ok) { $('results').innerHTML = ''; setSearchStatus('Lagu tidak ditemukan. Periksa internet atau coba kata lain.'); }
+      });
+      return;
+    }
     fetchTimeout('/api/search?q=' + encodeURIComponent(q), 20000)
       .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
       .then(function (d) {
@@ -2021,7 +2068,7 @@
           }
         }, 12000);
       };
-      row.appendChild(img); row.appendChild(info); row.appendChild(favButton(it)); row.appendChild(dl); row.appendChild(add);
+      row.appendChild(img); row.appendChild(info); row.appendChild(favButton(it)); if (MODE !== 'hp') row.appendChild(dl); row.appendChild(add);
       row.onclick = function () { setSearchStatus(addSong(it)); };
       box.appendChild(row);
     });
@@ -2185,7 +2232,23 @@
     $('phoneView').classList.remove('hidden');
     initSplashOnboard();
     initTheme(); // tema Sistem/Gelap/Terang (v1.3.8)
-    setConn('wait', 'Menghubungkan ke TV…');
+    if (MODE === 'hp') {
+      wsOk = true;
+      setConn('on', 'Mode HP · karaoke tanpa TV');
+      var dc = $('btnDisconnect'); dc.textContent = 'Ganti mode'; dc.classList.remove('hidden');
+      var lqt = $('liveQueueTitle'); if (lqt) lqt.textContent = 'Antrean HP';
+      var pb = $('btnPlayPlaylist'); if (pb) pb.textContent = 'Putar di HP';
+      var sat = $('searchArtText'); if (sat) sat.textContent = 'Ketuk judul atau + untuk menyimpan lagu di Pilihan, lalu Putar di HP. Video tampil di layar ini.';
+      var hr = $('hpRetry'); if (hr) hr.onclick = retryVideo;
+      var hs = $('hpSkip'); if (hs) hs.onclick = playNext;
+      loadYTApi();
+      setInterval(function () {
+        if (player && playerReady && playing) {
+          try { position = player.getCurrentTime() || 0; duration = player.getDuration() || 0; } catch (e) {}
+          broadcast();
+        }
+      }, 1000);
+    } else setConn('wait', 'Menghubungkan ke TV…');
     /* v1.4.4: tiga tab. Cari = pencarian + kontrol lagu. Playlist =
        antrean tersimpan di HP. Download = unduhan MP4 di TV (daftar
        dibaca dari folder download TV, bukan dari ingatan HP). */
@@ -2215,11 +2278,12 @@
     if (tabBtnDownload) tabBtnDownload.onclick = function () { showTab('download'); };
     if (tabBtnFavorit) tabBtnFavorit.onclick = function () { renderFavHist(); showTab('favorit'); };
     loadSavedPlaylist(); loadFavHist(); renderSearchHistory();
+    if (MODE === 'hp') { restorePlayback(); broadcast(); }
     renderPlaylist(); renderFavHist();
     var bf=$('btnFavNow'); if(bf) bf.onclick=function(){ if(lastState&&lastState.current) toggleFav(lastState.current); };
     var bh=$('btnClearHistory'); if(bh) bh.onclick=function(){ playHistory=[]; lastHistId=''; storeFavHist(); renderFavHist(); };
     $('btnDisconnect').onclick = disconnectTv;
-    $('btnDisconnect').classList.add('hidden');
+    if (MODE !== 'hp') $('btnDisconnect').classList.add('hidden');
     $('btnReconnect').onclick = function () {
       if (ws) return;
       manualDisconnect = false;
@@ -2262,7 +2326,7 @@
       if ($('btnCancel').focus) $('btnCancel').focus();
     }
     $('btnClearQueue').onclick = function () {
-      if (wsOk) askClear('Kosongkan antrean TV?', 'Lagu yang sedang diputar akan tetap berjalan.',
+      if (wsOk) askClear(MODE === 'hp' ? 'Kosongkan antrean HP?' : 'Kosongkan antrean TV?', 'Lagu yang sedang diputar akan tetap berjalan.',
         function () { send({ type: 'queue_clear' }); });
     };
     /* v1.4.1: tombol Putar playlist + hapus simpanan. */
@@ -2271,7 +2335,7 @@
     var delBtn = $('btnDeleteSaved');
     if (delBtn) delBtn.onclick = function () {
       if (!savedPlaylist.length || pendingBatch) return;
-      askClear('Hapus Pilihan?', 'Antrean TV tidak berubah.', function () {
+      askClear('Hapus Pilihan?', MODE === 'hp' ? 'Antrean HP tidak berubah.' : 'Antrean TV tidak berubah.', function () {
         clearSavedPlaylist();
         renderPlaylist();
       });
@@ -2539,7 +2603,7 @@
   /* ---------- About (TV + HP) ---------- */
   function openAbout() {
     var m = $('aboutModal'); if (!m) return;
-    $('aboutTitle').textContent = MODE === 'tv' ? 'Karaoke GLNG TV' : 'Karaoke GLNG Remote';
+    $('aboutTitle').textContent = MODE === 'tv' ? 'Karaoke GLNG TV' : MODE === 'hp' ? 'Karaoke GLNG HP' : 'Karaoke GLNG Remote';
     $('aboutVersion').textContent = 'Versi ' + installedName();
     var s = $('updateCheckStatus'); if (s) s.textContent = '';
     m.classList.remove('hidden');
@@ -2599,14 +2663,14 @@
   /* v2.2.1: layar HP menyala lagi / WiFi pulih = langsung sambung
      ulang atau sync, jangan tunggu timer reconnect. */
   if (document.addEventListener) document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState !== 'visible' || manualDisconnect) return;
+    if (MODE === 'hp' || document.visibilityState !== 'visible' || manualDisconnect) return;
     if (!ws || ws.readyState !== 1) { authFailed = false; authFailCount = 0; connectWithWsPort(); }
     else if (MODE === 'phone') { send({ type: 'sync' }); send({ type: 'ping' }); }
   });
   if (window.addEventListener) window.addEventListener('online', function () {
-    if (!manualDisconnect && (!ws || ws.readyState !== 1)) {
+    if (MODE !== 'hp' && !manualDisconnect && (!ws || ws.readyState !== 1)) {
       authFailed = false; authFailCount = 0; connectWithWsPort();
     }
   });
-  connectWithWsPort();
+  if (MODE !== 'hp') connectWithWsPort();
 })();

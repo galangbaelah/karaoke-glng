@@ -91,6 +91,12 @@ header,footer,.row,.brand,.connection,.search,nav,.result-item,.queue-item,.scen
 .overlay-hidden:not(.preparing) #tvOverlayTop{opacity:0;visibility:hidden}
 .overlay-hidden:not(.preparing) .video-tools button{pointer-events:none}
 
+/* Mode HP saja: video tampil di HP */
+#hpPlayerWrap{position:relative;aspect-ratio:16/9;background:#000;border-radius:16px;overflow:hidden;margin:14px 0}
+#hpPlayer,#hpPlayerWrap iframe{width:100%;height:100%;border:0;display:block}
+#hpFailure{position:absolute;inset:0;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;background:var(--bg);text-align:center;padding:18px}
+.mode-hp #tabBtnDownload{display:none}
+
 /* Remote */
 #phoneView{overflow-y:auto;background:var(--bg)}
 main,nav{width:100%;max-width:640px;margin:0 auto}

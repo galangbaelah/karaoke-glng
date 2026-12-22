@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#081327">
 <title>Karaoke GLNG</title>
 <style>html,body{margin:0;background:#081327;color:#f6faff}.hidden{display:none!important}</style>
-<link rel="stylesheet" href="style.css?v=260">
+<link rel="stylesheet" href="style.css?v=271">
 </head>
 <body>
 <svg class="sprites" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -102,6 +102,10 @@
         <button id="searchBtn" class="primary" aria-label="Cari"><svg><use xlink:href="#search"/></svg></button></div>
       <div id="searchHistory"></div>
       <div id="searchStatus" class="status" role="status"></div>
+      <div id="hpPlayerWrap" class="hidden"><div id="hpPlayer"></div>
+        <div id="hpFailure" class="hidden"><p id="hpFailureText">Video tidak bisa dimuat. Periksa internet HP.</p>
+        <button class="primary" id="hpRetry">Coba lagi</button><button id="hpSkip">Berikutnya</button></div>
+      </div>
       <article id="npCard" class="hidden panel">
         <div class="row"><small id="playbackLabel"></small><span id="npTime"></span></div>
         <h2 id="npTitle"></h2>
@@ -124,7 +128,7 @@
       <div id="searchArt">
         <svg class="record" aria-hidden="true"><use xlink:href="#vinyl"/></svg>
         <h2>Lagu pertamamu?</h2>
-        <p>Ketuk judul atau + untuk menyimpan lagu di Pilihan. Kirim ke TV saat kamu siap.</p>
+        <p id="searchArtText">Ketuk judul atau + untuk menyimpan lagu di Pilihan. Kirim ke TV saat kamu siap.</p>
       </div>
     </section>
     <section id="tabPlaylist" class="hidden">
@@ -134,7 +138,7 @@
       <input id="singer" maxlength="30" placeholder="Nama untuk semua lagu pilihan" autocomplete="off">
       <div class="row actions"><button id="btnPlayPlaylist" class="primary">Kirim &amp; Putar</button><button id="btnDeleteSaved" class="plain danger">Hapus</button></div>
       <div id="playlistStatus" class="status" role="status"></div>
-      <div class="row section-head"><h2>Antrean TV <em id="liveCount"></em></h2><button id="btnClearQueue" class="plain danger">Kosongkan</button></div>
+      <div class="row section-head"><h2><span id="liveQueueTitle">Antrean TV</span> <em id="liveCount"></em></h2><button id="btnClearQueue" class="plain danger">Kosongkan</button></div>
       <div id="queueLabel"></div><div id="queueNow"></div><div id="liveQueueList"></div>
     </section>
     <section id="tabDownload" class="hidden">
@@ -206,6 +210,6 @@
 <div id="confirmModal" class="modal hidden" role="alertdialog" aria-labelledby="confirmTitle" aria-modal="true">
   <article><h2 id="confirmTitle"></h2><p id="confirmDetail"></p><button id="btnConfirm" class="danger">Hapus</button><button class="primary" id="btnCancel">Batal</button></article>
 </div>
-<script src="app.js?v=260"></script>
+<script src="app.js?v=271"></script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 {
-  "code": 260,
-  "notes": "Tampilan Navy baru, antrean dengan nama penyanyi, dan sambung ulang otomatis tanpa kehilangan Pilihan.",
+  "code": 272,
+  "notes": "Mode Karaoke HP saja tanpa TV, video fullscreen di HP, kualitas adaptif 1080p turun 720p lalu 480p.",
   "remote": "https://raw.githubusercontent.com/galangbaelah/karaoke-glng/main/apks/bok-remote.apk",
   "tv": "https://raw.githubusercontent.com/galangbaelah/karaoke-glng/main/apks/bok-tv.apk",
-  "version": "2.6.0"
+  "version": "2.7.2"
 }

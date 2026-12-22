@@ -1,0 +1,14 @@
+import {readFileSync} from 'fs';
+const java=readFileSync('remote/src/main/java/com/khalief/karaoke/remote/MainActivity.java','utf8');
+const app=readFileSync('web/app.js','utf8');
+let pass=0,fail=0;const t=(n,c)=>{c?pass++:fail++;console.log((c?'PASS':'FAIL')+' '+n)};
+t('onShowCustomView ditangani',java.includes('onShowCustomView'));
+t('onHideCustomView ditangani',java.includes('onHideCustomView'));
+t('custom view ditambah ke decor',java.includes('decor.addView(customView'));
+t('landscape saat fullscreen',java.includes('SCREEN_ORIENTATION_SENSOR_LANDSCAPE'));
+t('immersive sticky',java.includes('IMMERSIVE_STICKY'));
+t('back keluar fullscreen dulu',/onBackPressed\(\) \{\s*\n\s*if \(customView != null\)/.test(java));
+t('orientasi dipulihkan',java.includes('setRequestedOrientation(prevOrientation)'));
+t('fs=1 di Mode HP',app.includes("fs: MODE === 'hp' ? 1 : 0"));
+t('versi 272',readFileSync('version.json','utf8').includes('"code": 272'));
+console.log(`fullscreen ${pass}/${pass+fail}`);process.exit(fail?1:0);
