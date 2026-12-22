@@ -237,6 +237,15 @@ def run(browser, server):
     assert hp.inner_text("#queueLabel")=="Pemutaran tertunda"
     snap(tv,"web-tv-gagal")
     snap(hp,"web-hp-gagal")
+    before_failure = hp.evaluate("[stateTV.current,stateTV.queue]")
+    tv.reload()
+    tv.wait_for_function("window.ready")
+    tv.wait_for_timeout(3800)
+    assert tv.is_visible("#videoFailure"), "TV kosong, status gagal hilang setelah reload"
+    assert tv.evaluate("loads===0")
+    assert hp.evaluate("[stateTV.current,stateTV.queue]") == before_failure
+    snap(tv, "web-tv-gagal-pulih")
+    print("PASS reload saat gagal tetap menampilkan Coba lagi dengan antrean utuh")
     tv.click("#retryVideo")
     hp.wait_for_function("!stateTV.videoFailed && stateTV.playing")
     before = hp.evaluate("[stateTV.current,stateTV.queue]")

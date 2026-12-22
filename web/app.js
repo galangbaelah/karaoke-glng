@@ -896,6 +896,8 @@
   function failVideo() {
     if (!current || localPlaying) return;
     cancelBufferTimer();
+    clearTimeout(apiTimeout);
+    pendingVideo = null;
     videoFailed = true;
     playing = buffering = false;
     $('failedTitle').textContent = current.title;
@@ -912,6 +914,7 @@
       player = null;
     }
     playing = buffering = true;
+    pokeOverlay();
     loadVideo(current);
     broadcast();
   }
@@ -945,9 +948,10 @@
       playerVars: { start: Math.floor(position), autoplay: playing ? 1 : 0, controls: 0, fs: 0, rel: 0, modestbranding: 1, playsinline: 1 },
       events: {
         onReady: function (e) {
-          if (e.target !== player) return;
+          if (e.target !== player || videoFailed) return;
           clearVideoFailure();
           playerReady = true;
+          updateNowBar();
           try { e.target.setVolume(volume); } catch (err) {}
           applyQuality();
           /* v1.4.10: lagu lokal sedang jalan -> jangan autoplay stream.
@@ -1078,13 +1082,15 @@
   }
 
   function updateNowBar() {
+    var preparing = !!current && !playerReady && !videoFailed;
+    $('playerScreen').classList.toggle('preparing', preparing);
     if (!current) return;
     $('nowTitle').textContent = current.title;
     var singer = $('nowSinger');
     if (singer) singer.textContent = current.singer || 'Sedang diputar';
     $('nextTitle').textContent = queue.length > 0 ? 'Berikutnya  /  ' + songLabel(queue[0]) : 'Antrean kosong, tambah lagu dari HP';
     var qc = $('tvOvQuality'); if (qc) qc.textContent = 'Target ' + ({medium:'360p',large:'480p',hd720:'720p',hd1080:'1080p',default:'Auto'})[videoQuality] || videoQuality;
-    var tb = $('tvBuffering'); if (tb) tb.classList.toggle('hidden', !buffering);
+    var tb = $('tvBuffering'); if (tb) tb.classList.toggle('hidden', !buffering && !preparing);
     /* v2.0.9: JANGAN pokeOverlay di sini. broadcast() jalan tiap
        1 dtk saat lagu diputar, jadi timer sembunyi 3,5 dtk selalu
        di-reset dan overlay tidak pernah hilang (layar penuh tulisan).
@@ -1097,7 +1103,8 @@
   function savePlayback() {
     if (!window.Android || !window.Android.savePlayback) return;
     var state = current || queue.length ? JSON.stringify({
-      current: current, queue: queue, playing: playing, position: Math.floor(position / 15) * 15
+      current: current, queue: queue, playing: playing, videoFailed: videoFailed,
+      position: Math.floor(position / 15) * 15
     }) : '';
     if (state === lastCheckpoint) return;
     try { window.Android.savePlayback(state); lastCheckpoint = state; } catch (e) {}
@@ -1114,6 +1121,8 @@
       playing = !!state.playing;
       buffering = playing;
       showTv('player');
+      // A failed song needs an explicit retry. A paused iframe can otherwise stay blank.
+      if (state.videoFailed) { failVideo(); return; }
       loadVideo(current);
       updateNowBar();
       pokeOverlay();

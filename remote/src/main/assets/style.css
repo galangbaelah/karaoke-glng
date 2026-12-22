@@ -87,8 +87,9 @@ header,footer,.row,.brand,.connection,.search,nav,.result-item,.queue-item,.scen
 #nextTitle,.video-tools{font-size:2.7vh}
 .video-tools span{margin-left:1vw}
 .video-tools button{pointer-events:auto;font-size:2.6vh;padding:1vh 1.6vh}
-.overlay-hidden #tvOverlayTop{opacity:0;visibility:hidden}
-.overlay-hidden .video-tools button{pointer-events:none}
+#playerScreen.preparing{background:var(--bg)}
+.overlay-hidden:not(.preparing) #tvOverlayTop{opacity:0;visibility:hidden}
+.overlay-hidden:not(.preparing) .video-tools button{pointer-events:none}
 
 /* Remote */
 #phoneView{overflow-y:auto;background:var(--bg)}
@@ -147,7 +148,11 @@ label span{font-weight:400;color:var(--muted)}
 #liveQueueList:empty:after{content:'Belum ada yang mengantre.';color:var(--muted)}
 .pitch{margin:12px 0}
 .mode-tv #btnExitPhone{display:none}
-#videoFailure{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:70%;text-align:center;font-size:3vh}
+#videoFailure{
+  position:absolute;top:0;right:0;bottom:0;left:0;padding:34vh 10vw 0;
+  background:var(--bg);text-align:center;font-size:3vh
+}
+#videoFailure small{font-size:2.5vh}
 #videoFailure h2{font-size:5vh;margin:1vh 0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #videoFailure p{margin-bottom:3vh}
 .skeleton{height:72px;margin-top:12px;border-radius:12px;background:var(--panel)}
