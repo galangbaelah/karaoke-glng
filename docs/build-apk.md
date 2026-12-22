@@ -12,7 +12,7 @@ Setelah dua APK lolos pemeriksaan, hasil ada di `build/uji/karaoke-tv-uji.apk` d
 
 Paket uji memakai akhiran `.uji`, label **(Uji)** dan kunci debug lokal. Instalasi ini punya penyimpanan sendiri. Mesin baru akan membuat kunci berbeda. Android hanya menerima pembaruan untuk paket yang sama dengan tanda tangan yang cocok. Simpan data sebelum mencopot aplikasi.
 
-Build uji membiarkan `apks/` dan `version.json` apa adanya. Isinya masih versi sebelumnya. Untuk uji ini gunakan kedua APK dari `build/uji/`.
+Build uji tidak mengubah `apks/` atau `version.json`. Gunakan kedua APK dari `build/uji/`. Nomor versi di `version.json` mengikuti sumber, sedangkan tautan pembaruan hanya diisi ketika APK resmi dengan versi yang sama sudah tersedia.
 
 ## Rilis tanpa tanda tangan
 

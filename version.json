@@ -1,7 +1,7 @@
 {
-  "code": 251,
-  "notes": "v2.5.1: mic HP dihilangkan, kualitas adaptif 1080p turun 720p lalu 480p saat lelet, flash splash TV diperbaiki.",
-  "remote": "https://raw.githubusercontent.com/galangbaelah/karaoke-glng/main/apks/bok-remote.apk",
-  "tv": "https://raw.githubusercontent.com/galangbaelah/karaoke-glng/main/apks/bok-tv.apk",
-  "version": "2.5.1"
+  "code": 260,
+  "notes": "Tampilan Navy baru, antrean dengan nama penyanyi, dan sambung ulang otomatis tanpa kehilangan Pilihan.",
+  "remote": "",
+  "tv": "",
+  "version": "2.6.0"
 }

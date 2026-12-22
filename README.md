@@ -15,7 +15,7 @@ Logo G dan tema Navy tersedia di TV dan Remote. Pilihan tema HP juga meliputi Si
 
 ## Uji lokal
 
-1. Gunakan [petunjuk build lokal](docs/build-apk.md). APK di `apks/` dan informasi di `version.json` sinkron dengan rilis v2.5.1 (251).
+1. Gunakan [petunjuk build lokal](docs/build-apk.md). `version.json` mengikuti kode sumber v2.6.0 (260). Kedua APK resmi di `apks/` masih v2.5.1 (251).
 2. Setelah build berhasil, pasang `build/uji/karaoke-tv-uji.apk` di TV dan `build/uji/karaoke-remote-uji.apk` di HP. Keduanya bertanda **(Uji)** dan menyimpan data terpisah dari aplikasi lama.
 3. Tutup aplikasi TV lama dan buka pasangan **(Uji)**. Halaman Remote berasal dari APK TV, jadi kedua aplikasi perlu memakai build yang sama.
 
@@ -60,7 +60,7 @@ Ketuk bintang untuk menyimpan favorit. Tab **Favorit** juga menampilkan 50 lagu 
 
 ## Update
 
-Update checker versi ini menunjuk `version.json` dan APK di fork `galangbaelah/karaoke-glng`, bukan upstream. Tetap periksa dialog update sebelum memasang.
+Aplikasi memeriksa `version.json` di `galangbaelah/karaoke-glng`. Kolom `remote` dan `tv` tetap kosong sampai APK v2.6.0 bertanda tangan resmi tersedia. Selama kedua kolom kosong, aplikasi tidak menawarkan unduhan otomatis.
 
 ## Lisensi
 
