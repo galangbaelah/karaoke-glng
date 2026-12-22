@@ -129,7 +129,8 @@ function bootPhone(storage, Android, port = '8080') {
     ws().onmessage({data: JSON.stringify({type:'hello',ok:true})});
     state([], null);
   }
-  return { doc, el, ws, wsInstances, saved, rows, state, storage, ready };
+  const nativeEvent = msg => sandbox.__nativeWsEvent(JSON.stringify(msg));
+  return { nativeEvent, doc, el, ws, wsInstances, saved, rows, state, storage, ready };
 }
 
 const S = (q) => q.map((id) => ({ videoId: id, title: 'Lagu ' + id, thumb: '' }));
@@ -254,6 +255,22 @@ async function main() {
   partial.ws().onmessage({data:JSON.stringify({type:'state',batchId:items.batchId,
     current:items.items[0], queue:[], playing:true})});
   check('lagu yang tidak diterima tetap di HP', partial.saved().map(it => it.videoId).join() === 'DDD');
+
+  console.log('== skenario 8: koneksi pulih dengan isi antrean identik ==');
+  const keep = makeStorage();
+  keep.setItem('karaokePlaylist.v1', JSON.stringify(S(['DDD'])));
+  const remote = bootPhone(keep, {nativeSend: () => true, nativeReconnect() {}});
+  const snapshot = {type:'state',current:S(['AAA'])[0],queue:S(['BBB','CCC']),playing:false};
+  remote.nativeEvent(snapshot);
+  remote.nativeEvent({type:'_closed',code:1006});
+  check('kirim dan kosongkan terkunci saat putus',
+    remote.el('btnPlayPlaylist').disabled && remote.el('btnClearQueue').disabled);
+  remote.nativeEvent({type:'hello',ok:true});
+  remote.nativeEvent(snapshot);
+  check('status offline hilang saat antrean sama', remote.el('playlistStatus').textContent === '');
+  check('tombol aktif setelah tersambung lagi',
+    !remote.el('btnPlayPlaylist').disabled && !remote.el('btnClearQueue').disabled);
+  check('pilihan lokal tetap ada setelah pulih', remote.saved()[0].videoId === 'DDD');
 
   console.log('\n' + pass + ' lolos, ' + fail + ' gagal');
   process.exit(fail ? 1 : 0);

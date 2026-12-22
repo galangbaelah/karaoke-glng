@@ -159,6 +159,10 @@ def run(browser, server):
     assert tv.evaluate("batches===1 && nowSinger.textContent==='Nara'")
     snap(tv, "web-tv-overlay")
     snap(hp, "web-hp-antrean")
+    hp.click("#btnClearQueue")
+    snap(hp, "web-hp-kosongkan")
+    hp.click("#btnCancel")
+    assert hp.evaluate("stateTV.queue.length===1")
     hp.click("#tabBtnCari")
     snap(hp, "web-hp-putar")
     hp.click("#btnPlayPause")
@@ -178,9 +182,11 @@ def run(browser, server):
     hp.evaluate("window.oldSock=sock;sock.close()")
     hp.wait_for_function("window.sock!==oldSock && connDot.classList.contains('on')")
     assert tv.evaluate("loads===1 && stops===0")
-    print("PASS reconnect otomatis tanpa reload player")
+    assert hp.is_enabled("#btnClearQueue") and not hp.text_content("#playlistStatus")
+    print("PASS reconnect otomatis tanpa reload player, kontrol aktif dan pesan offline hilang")
     hp.click("#btnDisconnect")
     hp.wait_for_timeout(400)
+    snap(hp, "web-hp-putus")
     server.stdin.write("expire\n")
     server.stdin.flush()
     hp.wait_for_timeout(400)
@@ -261,6 +267,18 @@ def run(browser, server):
     assert not tv.is_visible("#localModal")
     assert not errors,errors
     print("PASS kesalahan player menahan antrean, coba lagi, reload TV, Escape menutup modal")
+    guide = ctx.new_page()
+    guide.set_viewport_size({"width":360,"height":640})
+    guide.on("pageerror", lambda error: errors.append(str(error)))
+    guide.goto(base + "?mode=phone")
+    guide.wait_for_selector("#splash",state="detached")
+    for step in range(1,4):
+        guide.wait_for_selector("#onboardModal")
+        snap(guide,"web-hp-panduan-"+str(step))
+        guide.click("#btnOnboardNext")
+    assert not guide.is_visible("#onboardModal")
+    assert not errors,errors
+    print("PASS panduan browser tiga langkah dan pembatalan pengosongan antrean TV")
     ctx.close()
 
 

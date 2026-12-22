@@ -1607,6 +1607,7 @@
       remove.className = 'btn small danger-outline';
       remove.textContent = 'Keluarkan';
       remove.title = 'Keluarkan dari antrean TV';
+      remove.disabled = !wsOk;
       remove.onclick = function () { send({ type: 'queue_remove', videoId: it.videoId }); };
       row.appendChild(title);
       row.appendChild(remove);
@@ -1614,7 +1615,10 @@
     });
   }
 
+  // A reconnect can return the exact same queue but must unlock its controls.
+  var playlistConnected = false;
   function renderPlaylist() {
+    playlistConnected = wsOk;
     renderLiveQueue();
     var tab = $('tabPlaylist');
     if (tab) tab.classList.toggle('no-selection', !savedPlaylist.length);
@@ -1670,7 +1674,7 @@
       });
     }
     setPlaylistStatus(pendingBatch ? 'Menunggu konfirmasi TV…' :
-      !wsOk ? 'Pilihan tersimpan di HP. Sambungkan TV untuk mengirim.' : '');
+      !wsOk && savedPlaylist.length ? 'Pilihan tersimpan di HP. Sambungkan TV untuk mengirim.' : '');
   }
 
   /* ---------- Tab Download (unduhan MP4 di TV) ----------
@@ -2129,7 +2133,10 @@
     if (s.current && s.current.videoId && s.playing && !s.buffering && !s.videoFailed) recordHistory(s.current);
     updateFavNow();
     var q = s.queue || [];
-    var changed = !previous || (previous.current || {}).videoId !== (s.current || {}).videoId
+    var changed = !previous || playlistConnected !== wsOk
+      || (previous.current || {}).videoId !== (s.current || {}).videoId
+      || (previous.current || {}).singer !== (s.current || {}).singer
+      || (previous.current || {}).title !== (s.current || {}).title
       || liveQueue.length !== q.length || q.some(function (it, i) {
         return liveQueue[i].videoId !== it.videoId || liveQueue[i].title !== it.title || liveQueue[i].singer !== it.singer;
       });
