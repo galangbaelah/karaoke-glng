@@ -12,26 +12,9 @@ import android.os.IBinder;
 import android.os.PowerManager;
 
 /**
- * v1.4.9: foreground service penjaga koneksi remote ke TV.
- *
- * Masalah yang diperbaiki: remote mati sendiri setelah kira-kira 2 lagu
- * saat diminimize atau layar HP mati. Android (apalagi MIUI di POCO,
- * yang agresif membunuh aplikasi latar belakang) mematikan proses
- * remote, lalu WebSocket mic dan sesi WebView ke TV ikut putus.
- *
- * Service ini jalan selama remote tersambung ke TV (dinyalakan dari
- * MainActivity.showWebView, dimatikan saat user keluar atau kembali
- * ke layar scan). Selama jalan:
- * - status foreground: sistem menganggap aplikasi sedang dipakai,
- *   jauh lebih sulit dimatikan daripada aplikasi background biasa;
- * - partial wake lock: CPU tetap menyala saat layar mati, jadi
- *   stream mic + WebSocket tidak dibekukan Doze;
- * - notifikasi menetap: user bisa ketuk untuk kembali ke remote.
- *
- * Service ini TIDAK membuat koneksi sendiri dan TIDAK memutar apa
- * pun; yang dijaga hidup adalah proses aplikasi (WebView + MicStreamer
- * yang sudah jalan di dalamnya). Berhenti sendiri saat MainActivity
- * memanggil stop(): keluar aplikasi, atau kembali ke layar scan.
+ * Menjaga RemoteConnection selama HP mengontrol TV. Timer heartbeat
+ * berjalan di thread native meski WebView sedang dijeda. Wake lock
+ * dan Wi-Fi lock dilepas saat keluar. Pembatasan daya OEM masih berlaku.
  */
 public class KeepAliveService extends Service {
 
@@ -92,9 +75,8 @@ public class KeepAliveService extends Service {
         android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager)
                 getApplicationContext().getSystemService(Context.WIFI_SERVICE);
         if (wm != null) {
-            int mode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
-                    ? android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY
-                    : android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF;
+            // LOW_LATENCY requires a lit screen. This lock is best effort on newer Android.
+            int mode = android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF;
             wifiLock = wm.createWifiLock(mode, "KaraokeRemote:Wifi");
             wifiLock.setReferenceCounted(false);
         }
@@ -110,6 +92,7 @@ public class KeepAliveService extends Service {
         }
         startForeground(NOTIF_ID, buildNotification());
         // Kalau sistem sempat mematikan service, nyalakan lagi sendiri.
+        if (intent == null) connection(this).restore();
         return START_STICKY;
     }
 

@@ -73,10 +73,10 @@ public class RemoteConnection {
         try {
             JSONObject o = new JSONObject();
             o.put("type", "_status");
-            o.put("connected", accepted);
-            o.put("connecting", connecting && !accepted);
+            o.put("connected", accepted && !lastStateJson.isEmpty());
+            o.put("connecting", connecting || (accepted && lastStateJson.isEmpty()));
             o.put("authFailed", authFailed);
-            if (lastStateJson != null && lastStateJson.length() > 0) {
+            if (accepted && lastStateJson != null && lastStateJson.length() > 0) {
                 o.put("state", new JSONObject(lastStateJson));
             }
             return o.toString();
@@ -108,6 +108,16 @@ public class RemoteConnection {
 
     /** Mulai/segarkan koneksi ke TV. Aman dipanggil berulang. */
     public synchronized void connect(String ip, int port, String pairCode) {
+        // WebView may retry on page load, resume and network changes.
+        // Never replace a healthy socket or reset its retry backoff here.
+        if (wantConnected && host.equals(ip) && httpPort == port && (code.equals(pairCode) || (accepted && "".equals(pairCode)))) {
+            if (socket != null && android.os.SystemClock.elapsedRealtime() - lastMsgAt > TIMEOUT_MS) {
+                expireSocket(socket);
+            } else syncNow();
+            return;
+        }
+        cancelTasks();
+        lastStateJson = "";
         host = ip == null ? "" : ip;
         httpPort = port > 0 ? port : 8080;
         code = pairCode == null ? "" : pairCode;
@@ -118,7 +128,17 @@ public class RemoteConnection {
         openSocket();
     }
 
+    public synchronized void restore() {
+        if (wantConnected) return;
+        String ip = prefs().getString("activeTv", "");
+        if (!ip.isEmpty() && prefs().contains("session-" + ip)) {
+            connect(ip, prefs().getInt("activePort", 8080), "");
+        }
+    }
+
     public synchronized void disconnect() {
+        prefs().edit().remove("activeTv").remove("activePort").apply();
+        lastStateJson = "";
         wantConnected = false;
         cancelTasks();
         closeSocket();
@@ -150,13 +170,20 @@ public class RemoteConnection {
         if (!wantConnected || host.length() == 0) return;
         closeSocket();
         accepted = false;
+        lastStateJson = "";
         connecting = true;
         final int wsPort = httpPort + 1;
         WebSocketClient client;
         try {
             client = new WebSocketClient(new URI("ws://" + host + ":" + wsPort)) {
                 @Override public void onOpen(ServerHandshake h) {
-                    lastMsgAt = System.currentTimeMillis();
+                    synchronized (RemoteConnection.this) {
+                        if (socket != this || !wantConnected) { close(); return; }
+                        lastMsgAt = android.os.SystemClock.elapsedRealtime();
+                        authenticate();
+                    }
+                }
+                private void authenticate() {
                     try {
                         JSONObject auth = new JSONObject();
                         auth.put("type", "auth");
@@ -167,8 +194,11 @@ public class RemoteConnection {
                     } catch (Exception ignored) {}
                 }
                 @Override public void onMessage(String message) {
-                    lastMsgAt = System.currentTimeMillis();
-                    handleMessage(message);
+                    synchronized (RemoteConnection.this) {
+                        if (socket != this || !wantConnected) return;
+                        lastMsgAt = android.os.SystemClock.elapsedRealtime();
+                        handleMessage(message);
+                    }
                 }
                 @Override public void onClose(int c, String reason, boolean remote) {
                     handleClose(this, c, reason == null ? "" : reason);
@@ -198,7 +228,10 @@ public class RemoteConnection {
                 authFailCount = 0;
                 reconnectDelayMs = 1000;
                 String session = msg.optString("session", "");
-                if (session.length() > 0) sessionSet(session);
+                if (session.length() > 0) {
+                    sessionSet(session);
+                    prefs().edit().putString("activeTv", host).putInt("activePort", httpPort).apply();
+                }
                 send("{\"type\":\"get_state\"}");
             }
             if ("state".equals(type)) lastStateJson = message;
@@ -252,18 +285,23 @@ public class RemoteConnection {
         }, delayMs, TimeUnit.MILLISECONDS);
     }
 
+    private synchronized void expireSocket(WebSocketClient stale) {
+        if (socket != stale || android.os.SystemClock.elapsedRealtime() - lastMsgAt <= TIMEOUT_MS) return;
+        // A blackholed TCP connection may never finish a close handshake.
+        handleClose(stale, 1006, "heartbeat timeout");
+        try { stale.closeConnection(1006, "heartbeat timeout"); } catch (Exception ignored) {}
+    }
+
     private void startHeartbeat() {
         if (heartbeatTask != null) heartbeatTask.cancel(false);
-        lastMsgAt = System.currentTimeMillis();
+        lastMsgAt = android.os.SystemClock.elapsedRealtime();
         heartbeatTask = exec.scheduleWithFixedDelay(new Runnable() {
             @Override public void run() {
                 WebSocketClient s = socket;
                 if (s == null || !wantConnected) return;
-                long idle = System.currentTimeMillis() - lastMsgAt;
+                long idle = android.os.SystemClock.elapsedRealtime() - lastMsgAt;
                 if (idle > TIMEOUT_MS) {
-                    // Soket setengah mati: tutup paksa, onClose
-                    // menjadwalkan reconnect dengan backoff.
-                    try { s.close(); } catch (Exception ignored) {}
+                    expireSocket(s);
                     return;
                 }
                 if (s.isOpen()) {

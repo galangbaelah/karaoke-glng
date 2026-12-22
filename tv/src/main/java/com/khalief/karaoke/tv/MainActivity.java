@@ -94,6 +94,8 @@ public class MainActivity extends Activity {
     private WebView webView;
     private View nativeView;
     private View splashView;
+    private TextView loadingMessage;
+    private final Runnable splashCheck = this::hideSplashWhenReady;
     private long splashShownAt = 0;
     private boolean splashHidden = false;
     private ImageView qrImage;
@@ -104,6 +106,7 @@ public class MainActivity extends Activity {
     private Handler mainHandler;
     private int retries;
     private volatile boolean destroyed;
+    private volatile boolean leaving;
     private volatile boolean webLoaded;
     private volatile boolean webReady;
     private volatile String lastQrKey = "";
@@ -176,10 +179,10 @@ public class MainActivity extends Activity {
         }
 
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.parseColor("#070D19"));
+        root.setBackgroundColor(Color.parseColor("#081327"));
 
         webView = new WebView(this);
-        webView.setBackgroundColor(Color.parseColor("#070D19"));
+        webView.setBackgroundColor(Color.parseColor("#081327"));
         WebSettings s = webView.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -217,7 +220,8 @@ public class MainActivity extends Activity {
            raksasa -> splash web. Sekarang splash dulu, pairing
            muncul sesudah QR siap. */
         splashView = buildSplashView();
-        splashShownAt = System.currentTimeMillis();
+        splashShownAt = android.os.SystemClock.elapsedRealtime();
+        mainHandler.postDelayed(splashCheck, 8000);
         root.addView(splashView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -301,7 +305,7 @@ public class MainActivity extends Activity {
            layar TV sehingga tampil raksasa/terpotong. */
         layout.setOrientation(LinearLayout.HORIZONTAL);
         layout.setGravity(Gravity.CENTER);
-        layout.setBackgroundColor(Color.parseColor("#040B21"));
+        layout.setBackgroundColor(Color.parseColor("#081327"));
         int padX = (int) (getResources().getDisplayMetrics().widthPixels * 0.05);
         int padY = (int) (getResources().getDisplayMetrics().heightPixels * 0.05);
         layout.setPadding(padX, padY, padX, padY);
@@ -316,19 +320,19 @@ public class MainActivity extends Activity {
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.drawable.hero_mic);
         logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        left.addView(logo, new LinearLayout.LayoutParams(dp(120), dp(68)));
+        left.addView(logo, new LinearLayout.LayoutParams(dp(56), dp(56)));
 
         TextView title = new TextView(this);
-        title.setText("KARAOKE GLNG TV");
+        title.setText("Sambungkan HP");
         title.setTextColor(Color.WHITE);
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 32);
-        title.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD_ITALIC));
+        title.setTypeface(Typeface.createFromAsset(getAssets(), "manrope.ttf"));
         title.setGravity(Gravity.CENTER);
         left.addView(title, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         TextView sub = new TextView(this);
-        sub.setText("Scan QR dari HP untuk mulai bernyanyi");
+        sub.setText("Pindai QR dengan Remote GLNG");
         sub.setTextColor(Color.parseColor("#BCD7FF"));
         sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
         sub.setGravity(Gravity.CENTER);
@@ -338,8 +342,8 @@ public class MainActivity extends Activity {
         left.addView(sub, subLp);
 
         TextView codeLabel = new TextView(this);
-        codeLabel.setText("atau masukkan kode ini di HP:");
-        codeLabel.setTextColor(Color.parseColor("#8FB3E8"));
+        codeLabel.setText("Atau masukkan kode ini di HP");
+        codeLabel.setTextColor(Color.parseColor("#B3C3D9"));
         codeLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
         codeLabel.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams clLp = new LinearLayout.LayoutParams(
@@ -349,14 +353,14 @@ public class MainActivity extends Activity {
 
         codeText = new TextView(this);
         codeText.setText(". . . . . .");
-        codeText.setTextColor(Color.parseColor("#7DD3FC"));
+        codeText.setTextColor(Color.parseColor("#5CEBC7"));
         codeText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 40);
         codeText.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         codeText.setGravity(Gravity.CENTER);
         GradientDrawable codeChip = new GradientDrawable();
         codeChip.setShape(GradientDrawable.RECTANGLE);
-        codeChip.setColor(Color.parseColor("#0D2147"));
-        codeChip.setCornerRadius(dp(999));
+        codeChip.setColor(Color.parseColor("#13233D"));
+        codeChip.setCornerRadius(dp(16));
         codeChip.setStroke(dp(1), Color.parseColor("#33549B"));
         codeText.setBackground(codeChip);
         codeText.setPadding(dp(40), dp(10), dp(40), dp(10));
@@ -366,7 +370,7 @@ public class MainActivity extends Activity {
         left.addView(codeText, codeLp);
 
         countdownText = new TextView(this);
-        countdownText.setTextColor(Color.parseColor("#38BDF8"));
+        countdownText.setTextColor(Color.parseColor("#5CEBC7"));
         countdownText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
         countdownText.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams cdLp = new LinearLayout.LayoutParams(
@@ -375,7 +379,7 @@ public class MainActivity extends Activity {
         left.addView(countdownText, cdLp);
 
         ipText = new TextView(this);
-        ipText.setTextColor(Color.parseColor("#8FB3E8"));
+        ipText.setTextColor(Color.parseColor("#B3C3D9"));
         ipText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
         ipText.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams ipLp = new LinearLayout.LayoutParams(
@@ -385,7 +389,7 @@ public class MainActivity extends Activity {
 
         TextView version = new TextView(this);
         version.setText("v" + getAppVersionName());
-        version.setTextColor(Color.parseColor("#52719E"));
+        version.setTextColor(Color.parseColor("#A5B8D0"));
         version.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         version.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams vLp = new LinearLayout.LayoutParams(
@@ -411,7 +415,7 @@ public class MainActivity extends Activity {
         qrCard.setShape(GradientDrawable.RECTANGLE);
         qrCard.setColor(Color.WHITE);
         qrCard.setCornerRadius(dp(24));
-        qrCard.setStroke(dp(3), Color.parseColor("#9333EA"));
+        qrCard.setStroke(dp(3), Color.parseColor("#5CEBC7"));
         qrImage.setBackground(qrCard);
         qrImage.setElevation(dp(8));
         int qrPad = dp(14);
@@ -429,24 +433,25 @@ public class MainActivity extends Activity {
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setGravity(Gravity.CENTER);
-        layout.setBackgroundColor(Color.parseColor("#040B21"));
+        layout.setBackgroundColor(Color.parseColor("#081327"));
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.drawable.hero_mic);
         logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        layout.addView(logo, new LinearLayout.LayoutParams(dp(220), dp(124)));
+        layout.addView(logo, new LinearLayout.LayoutParams(dp(112), dp(112)));
         TextView title = new TextView(this);
-        title.setText("KARAOKE GLNG");
+        title.setText("Karaoke GLNG");
         title.setTextColor(Color.WHITE);
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 44);
-        title.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD_ITALIC));
+        title.setTypeface(Typeface.createFromAsset(getAssets(), "manrope.ttf"));
         title.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         tLp.topMargin = dp(16);
         layout.addView(title, tLp);
         TextView sub = new TextView(this);
-        sub.setText("Navy Premium - nyanyi bareng di rumah");
-        sub.setTextColor(Color.parseColor("#8FB3E8"));
+        loadingMessage = sub;
+        sub.setText("Menyiapkan ruang karaoke…");
+        sub.setTextColor(Color.parseColor("#B3C3D9"));
         sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
         sub.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(
@@ -459,23 +464,20 @@ public class MainActivity extends Activity {
     /* Sembunyikan splash sesudah QR siap dan minimal 1,2 dtk tampil,
        supaya tidak berkedip dan pairing tidak muncul setengah jadi. */
     private void hideSplashWhenReady() {
-        if (splashHidden || splashView == null) return;
-        long elapsed = System.currentTimeMillis() - splashShownAt;
-        /* v2.5.1: splash ditahan sampai halaman web benar-benar siap,
-           bukan cuma QR siap. Urutan lama splash -> pairing native ->
-           pairing web adalah flash yang dilaporkan pengguna. Kalau
-           WebView rusak, sesudah 8 dtk splash lepas ke pairing native. */
-        if (!webReady && elapsed < 8000) {
-            mainHandler.postDelayed(new Runnable() {
-                @Override public void run() { hideSplashWhenReady(); }
-            }, 250);
+        if (destroyed || splashHidden || splashView == null) return;
+        mainHandler.removeCallbacks(splashCheck);
+        long elapsed = android.os.SystemClock.elapsedRealtime() - splashShownAt;
+        // The QR fallback is useful only while waiting for a controller.
+        // A restored session stays on the same splash until WebView draws.
+        if (!webReady && KaraokeServer.currentPhoneConnected) {
+            loadingMessage.setText(elapsed < 30000 ? "HP terhubung · Menyiapkan pemutar…"
+                    : "HP terhubung · Pemutar belum siap. Periksa WebView TV.");
+            mainHandler.postDelayed(splashCheck, 1000);
             return;
         }
-        long wait = 1200 - elapsed;
+        long wait = (webReady ? 1200 : 8000) - elapsed;
         if (wait > 0) {
-            mainHandler.postDelayed(new Runnable() {
-                @Override public void run() { hideSplashWhenReady(); }
-            }, wait);
+            mainHandler.postDelayed(splashCheck, wait);
             return;
         }
         splashHidden = true;
@@ -498,7 +500,7 @@ public class MainActivity extends Activity {
             @Override
             public void run() {
                 int fails = 0;
-                while (!destroyed) {
+                while (!destroyed && !webReady) {
                     /* v2.1.0: baca state pairing langsung dari server
                        (statis), bukan fetch HTTP ke diri sendiri. Di
                        TV/emulator lambat fetch /api/info timeout terus
@@ -594,7 +596,7 @@ public class MainActivity extends Activity {
 
     /** Terapkan hasil /api/info ke layar tunggu native (jalan di UI thread). */
     private void applyInfo(String code, String ip, boolean connected, int expires, Bitmap qr) {
-        hideSplashWhenReady();
+        if (webReady) return;
         if (statusText != null) statusText.setVisibility(View.GONE);
         boolean offline = "127.0.0.1".equals(ip);
         qrImage.setVisibility(offline ? View.INVISIBLE : View.VISIBLE);
@@ -634,7 +636,10 @@ public class MainActivity extends Activity {
     private void showWebView() {
         if (webReady || destroyed) return;
         webReady = true;
-        if (nativeView != null) nativeView.setVisibility(View.GONE);
+        if (splashHidden) {
+            nativeView.animate().alpha(0f).setDuration(200)
+                    .withEndAction(() -> nativeView.setVisibility(View.GONE)).start();
+        } else nativeView.setVisibility(View.GONE);
         hideSplashWhenReady();
     }
 
@@ -794,12 +799,30 @@ public class MainActivity extends Activity {
 
     /** Keluar bersih: matikan service server lalu tutup activity. */
     private void exitApp() {
+        leaving = true;
+        getSharedPreferences("playback", MODE_PRIVATE).edit().clear().apply();
         stopService(new Intent(this, KaraokeService.class));
         finish();
     }
 
     /** Bridge JS untuk halaman TV: tombol "Keluar" di WebView memanggil ini. */
     private class TvBridge {
+        // Keep one checkpoint through activity or renderer recreation, never after Keluar.
+        @JavascriptInterface
+        public void savePlayback(String value) {
+            if (destroyed || leaving || value == null || value.length() > 512000) return;
+            getSharedPreferences("playback", MODE_PRIVATE).edit().putString("room", value)
+                    .putLong("savedAt", System.currentTimeMillis()).apply();
+        }
+
+        @JavascriptInterface
+        public String readPlayback() {
+            android.content.SharedPreferences prefs = getSharedPreferences("playback", MODE_PRIVATE);
+            long age = System.currentTimeMillis() - prefs.getLong("savedAt", 0);
+            if (age < 0 || age >= KaraokeServer.SESSION_TTL_MS) return "";
+            return prefs.getString("room", "");
+        }
+
         @JavascriptInterface
         public void exitApp() {
             mainHandler.post(new Runnable() {
@@ -817,7 +840,12 @@ public class MainActivity extends Activity {
         public void onPageReady() {
             mainHandler.post(new Runnable() {
                 @Override public void run() {
-                    if (!destroyed) showWebView();
+                    if (destroyed || webReady) return;
+                    webView.postVisualStateCallback(1L, new WebView.VisualStateCallback() {
+                        @Override public void onComplete(long requestId) { showWebView(); }
+                    });
+                    // Some vendor WebViews fail to deliver the compositor callback.
+                    mainHandler.postDelayed(MainActivity.this::showWebView, 1500);
                 }
             });
         }
@@ -1257,12 +1285,16 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        exitApp();
+        if (!webReady) { exitApp(); return; }
+        webView.evaluateJavascript("window.dismissDialog && window.dismissDialog()", result -> {
+            if (!destroyed && !"true".equals(result)) exitApp();
+        });
     }
 
     @Override
     protected void onDestroy() {
         destroyed = true;
+        mainHandler.removeCallbacks(splashCheck);
         if (videoDownloader != null) { try { videoDownloader.destroy(); } catch (Exception ignored) {} }
         if (localPlayer != null) { try { localPlayer.destroy(); } catch (Exception ignored) {} }
         if (downloadReceiver != null) {

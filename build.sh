@@ -24,6 +24,11 @@ LIBS="$KARAOKE/libs"
 export PATH="$JDK/bin:$PATH"
 OUT="$KARAOKE/build/uji"
 KEYSTORE="$KARAOKE/debug.keystore"
+UNSIGNED_RELEASE="${UNSIGNED_RELEASE:-0}"
+if [ "$UNSIGNED_RELEASE" = 1 ]; then
+    [ "$REQUIRE_RELEASE" != 1 ] || { echo "Pilih hanya satu mode rilis." >&2; exit 1; }
+    OUT="$KARAOKE/build/unsigned"
+fi
 if [ "$REQUIRE_RELEASE" = 1 ]; then
     if [ ! -f "$RELEASE_KEYSTORE" ] || [ ! -f "$RELEASE_PASS_FILE" ]; then
         echo "Keystore atau password rilis tidak ditemukan." >&2
@@ -35,7 +40,7 @@ mkdir -p "$OUT" "$KARAOKE/build"
 STAGE=$(mktemp -d "$KARAOKE/build/apk.XXXXXXXX")
 trap 'rm -rf -- "$STAGE"' EXIT
 
-if [ "$REQUIRE_RELEASE" != 1 ] && [ ! -f "$KEYSTORE" ]; then
+if [ "$UNSIGNED_RELEASE" != 1 ] && [ "$REQUIRE_RELEASE" != 1 ] && [ ! -f "$KEYSTORE" ]; then
     "$JDK/bin/keytool" -genkeypair -keystore "$KEYSTORE" -alias androiddebugkey \
         -keyalg RSA -keysize 2048 -validity 10000 \
         -storepass android -keypass android \
@@ -50,14 +55,16 @@ build_app() {
     local apk="bok-$app.apk"
     local -a variant=()
     mkdir -p "$work/gen" "$work/classes" "$work/dex"
-    for asset in index.html app.js style.css; do
+    for asset in index.html app.js style.css logo-kg.png manrope.ttf; do
         cmp "$KARAOKE/web/$asset" "$src/assets/$asset" || {
             echo "Aset $app tidak sinkron dengan web/$asset" >&2
             exit 1
         }
     done
     local res="$src/res"
-    if [ "$REQUIRE_RELEASE" != 1 ]; then
+    if [ "$UNSIGNED_RELEASE" = 1 ]; then
+        apk="karaoke-$app-release-unsigned.apk"
+    elif [ "$REQUIRE_RELEASE" != 1 ]; then
         apk="karaoke-$app-uji.apk"
         variant=(--rename-manifest-package "com.khalief.karaoke.$app.uji")
         cp -R "$res" "$work/res"
@@ -92,13 +99,18 @@ build_app() {
         "$APKSIGNER" sign --ks "$RELEASE_KEYSTORE" --ks-key-alias "$RELEASE_ALIAS" \
             --ks-pass "file:$RELEASE_PASS_FILE" --key-pass "file:$RELEASE_PASS_FILE" \
             --out "$STAGE/$apk" "$work/app-aligned.apk"
+    elif [ "$UNSIGNED_RELEASE" = 1 ]; then
+        cp "$work/app-aligned.apk" "$STAGE/$apk"
     else
         echo "PERINGATAN: build debug, bukan rilis Karaoke GLNG." >&2
         "$APKSIGNER" sign --ks "$KEYSTORE" --ks-pass pass:android --key-pass pass:android \
             --out "$STAGE/$apk" "$work/app-aligned.apk"
     fi
-    "$APKSIGNER" verify --min-sdk-version 24 "$STAGE/$apk"
-    for asset in index.html app.js style.css; do
+    "$ZIPALIGN" -c 4 "$STAGE/$apk"
+    if [ "$UNSIGNED_RELEASE" != 1 ]; then
+        "$APKSIGNER" verify --min-sdk-version 24 "$STAGE/$apk"
+    fi
+    for asset in index.html app.js style.css logo-kg.png manrope.ttf; do
         unzip -p "$STAGE/$apk" "assets/$asset" | cmp "$KARAOKE/web/$asset" -
     done
 }

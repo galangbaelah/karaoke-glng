@@ -21,12 +21,12 @@ public final class ThemeHelper {
     public static String getTheme(Context ctx) {
         String t = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .getString(KEY_THEME, SYSTEM);
-        if (DARK.equals(t) || LIGHT.equals(t)) return t;
+        if (isSpecial(t) || DARK.equals(t) || LIGHT.equals(t)) return t;
         return SYSTEM;
     }
 
     public static void setTheme(Context ctx, String mode) {
-        if (!DARK.equals(mode) && !LIGHT.equals(mode)) mode = SYSTEM;
+        if (!isSpecial(mode) && !DARK.equals(mode) && !LIGHT.equals(mode)) mode = SYSTEM;
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .edit().putString(KEY_THEME, mode).commit();
     }
@@ -34,27 +34,22 @@ public final class ThemeHelper {
     /** Gelap atau terang, setelah "system" diterjemahkan dari HP. */
     public static boolean isDark(Context ctx) {
         String mode = getTheme(ctx);
-        if (DARK.equals(mode)) return true;
+        if (isSpecial(mode) || DARK.equals(mode)) return true;
         if (LIGHT.equals(mode)) return false;
         int night = ctx.getResources().getConfiguration().uiMode
                 & Configuration.UI_MODE_NIGHT_MASK;
-        return night == Configuration.UI_MODE_NIGHT_YES;
+        return night != Configuration.UI_MODE_NIGHT_NO;
     }
 
     public static String label(String mode) {
-        if (DARK.equals(mode)) return "Gelap";
+        if (DARK.equals(mode)) return "Navy";
         if (LIGHT.equals(mode)) return "Terang";
+        if ("amoled".equals(mode)) return "AMOLED";
+        if ("contrast".equals(mode)) return "Kontras";
         return "Sistem";
     }
 
-    /* Warna layar pilihan Karaoke GLNG: biru modern bersih di kedua
-       tema, termasuk saat pilihan Sistem mengikuti HP terang. */
-    public static int bg(boolean dark) { return dark ? 0xFF06142E : 0xFFEEF5FF; }
-    public static int text(boolean dark) { return dark ? 0xFFFFFFFF : 0xFF0F2A5C; }
-    public static int muted(boolean dark) { return dark ? 0xFFBCD7FF : 0xFF52719E; }
-    public static int hint(boolean dark) { return dark ? 0xFF8FB3E8 : 0xFF7C93B8; }
-    public static int ghostBtn(boolean dark) { return dark ? 0xFF16325F : 0xFFDBEAFE; }
-    public static int ghostBtnText(boolean dark) { return dark ? 0xFFFFFFFF : 0xFF0F2A5C; }
-    public static int primary(boolean dark) { return 0xFF2563EB; }
-    public static int inputBg(boolean dark) { return dark ? 0xFF0D2147 : 0xFFFFFFFF; }
+    static boolean isSpecial(String mode) {
+        return "amoled".equals(mode) || "contrast".equals(mode);
+    }
 }

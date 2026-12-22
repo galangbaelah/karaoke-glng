@@ -28,7 +28,6 @@ public class KaraokeService extends Service {
     private volatile KaraokeServer server;
     private android.os.PowerManager.WakeLock wakeLock;
     private android.net.wifi.WifiManager.WifiLock wifiLock;
-    private MicPlayer micPlayer;
     private volatile Thread retryThread;
     private volatile boolean destroyed = false;
 
@@ -66,9 +65,8 @@ public class KaraokeService extends Service {
         android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager)
                 getApplicationContext().getSystemService(WIFI_SERVICE);
         if (wm != null) {
-            int mode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
-                    ? android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY
-                    : android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF;
+            // LOW_LATENCY requires a lit screen. This lock is best effort on newer Android.
+            int mode = android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF;
             wifiLock = wm.createWifiLock(mode, "KaraokeTV:Wifi");
             wifiLock.setReferenceCounted(false);
             try { wifiLock.acquire(); } catch (Exception ignored) {}
@@ -101,10 +99,6 @@ public class KaraokeService extends Service {
         };
 
         server = null;
-        /* Mic HP (v1.3.0): suara mentah dari HP diputar via AudioTrack
-           low-latency. Kalau mic tidak pernah dipakai, MicPlayer cuma
-           menunggu dan tidak membuat AudioTrack. */
-        micPlayer = new MicPlayer();
         startServerWithRetry(assets, qr);
     }
 
@@ -129,7 +123,6 @@ public class KaraokeService extends Service {
                     KaraokeServer s = new KaraokeServer(ip == null ? "127.0.0.1" : ip,
                             KaraokeServer.newCode(), assets, qr);
                     s.setIpProvider(() -> NetworkUtil.getLocalIpAddress(KaraokeService.this));
-                    s.setMicListener(micPlayer);
                     s.setSessionStoreFile(new java.io.File(getFilesDir(), "sessions.properties"));
                     server = s;
                     try {
@@ -179,10 +172,6 @@ public class KaraokeService extends Service {
         destroyed = true;
         if (retryThread != null) retryThread.interrupt();
         httpPort = -1;
-        if (micPlayer != null) {
-            micPlayer.destroy();
-            micPlayer = null;
-        }
         if (server != null) server.stop();
         if (wakeLock != null && wakeLock.isHeld()) {
             try { wakeLock.release(); } catch (Exception ignored) {}

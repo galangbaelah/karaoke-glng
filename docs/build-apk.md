@@ -5,14 +5,32 @@
 Gunakan JDK 17, Android SDK platform 34, build-tools 34.0.0, Bash, zip, unzip dan utilitas GNU. Jalankan dari akar repo dengan `ANDROID_SDK_ROOT` dan `JAVA_HOME` yang sudah disetel.
 
 ```bash
-REQUIRE_RELEASE=0 ./build.sh
+REQUIRE_RELEASE=0 bash build.sh
 ```
 
-Setelah dua APK lolos pemeriksaan, hasil ada di `build/uji/karaoke-tv-uji.apk` dan `build/uji/karaoke-remote-uji.apk`. Jika build gagal, jangan pakai keluaran dari proses sebelumnya. Skrip mencocokkan `index.html`, `app.js` dan `style.css` dengan `web/` sebelum kompilasi serta sesudah penandatanganan. Salinan sumber ada di `tv/src/main/assets/` dan `remote/src/main/assets/`.
+Setelah dua APK lolos pemeriksaan, hasil ada di `build/uji/karaoke-tv-uji.apk` dan `build/uji/karaoke-remote-uji.apk`. Jika build gagal, jangan pakai keluaran dari proses sebelumnya. Skrip mencocokkan `index.html`, `app.js`, `style.css`, `logo-kg.png` dan `manrope.ttf` dengan `web/` sebelum kompilasi serta sesudah penandatanganan. Salinan sumber ada di `tv/src/main/assets/` dan `remote/src/main/assets/`.
 
 Paket uji memakai akhiran `.uji`, label **(Uji)** dan kunci debug lokal. Instalasi ini punya penyimpanan sendiri. Mesin baru akan membuat kunci berbeda. Android hanya menerima pembaruan untuk paket yang sama dengan tanda tangan yang cocok. Simpan data sebelum mencopot aplikasi.
 
 Build uji membiarkan `apks/` dan `version.json` apa adanya. Isinya masih versi sebelumnya. Untuk uji ini gunakan kedua APK dari `build/uji/`.
+
+## Rilis tanpa tanda tangan
+
+Jalankan dari akar repo. Mode ini mempertahankan nama paket produksi dan tidak menulis ke direktori distribusi.
+
+```bash
+UNSIGNED_RELEASE=1 bash build.sh
+```
+
+Dua berkas di `build/unsigned/` sudah melalui zipalign. Untuk memperbarui pemasangan v2.5.1 di perangkat lama, gunakan keystore lama pada mesin penandatanganan. Cocokkan SHA-256 sertifikat dengan APK v2.5.1 sebelum memasang. Biarkan apksigner meminta sandi secara interaktif.
+
+```bash
+for app in remote tv; do
+  apksigner sign --ks "$RELEASE_KEYSTORE" --ks-key-alias karaoke-glng --out "build/karaoke-$app-signed.apk" "build/unsigned/karaoke-$app-release-unsigned.apk"
+  apksigner verify --verbose --print-certs "build/karaoke-$app-signed.apk"
+  apksigner verify --print-certs "apks/bok-$app.apk"
+done
+```
 
 ## Tes lokal
 
@@ -63,6 +81,6 @@ export REQUIRE_RELEASE=1
 
 ## Sebelum rilis
 1. Naikkan `versionCode`/`versionName` di kedua AndroidManifest dan build.gradle secara sinkron.
-2. Build, lalu uji pasang di TV dan HP sendiri: pairing QR, cari lagu, antrean, kualitas anti-lag, mic bila dipakai.
+2. Build, lalu uji pasang di TV dan HP sendiri: pairing QR, cari lagu, antrean dua penyanyi, kegagalan video, kualitas adaptif dan pemulihan setelah layar HP mati.
 3. Upload APK dulu, baru push source + `version.json`, supaya update checker tidak menunjuk APK yang belum ada.
 4. Catat checksum SHA-256 APK di catatan rilis.
